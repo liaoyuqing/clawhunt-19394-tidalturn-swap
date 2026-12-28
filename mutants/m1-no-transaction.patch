@@ -1,0 +1,71 @@
+diff --git a/src/domain/swaps.js b/src/domain/swaps.js
+index f10bd52..fef6986 100644
+--- a/src/domain/swaps.js
++++ b/src/domain/swaps.js
+@@ -159,49 +159,26 @@ function replayRecord(record, fingerprint) {
+ 
+ async function executeIdempotent({ actorId, operation, key, resourceKey, body, execute }) {
+   const normalizedKey = normalizeIdempotencyKey(key);
+-  const session = getClient().startSession();
+-  try {
+-    if (!normalizedKey) {
+-      return await session.withTransaction(async () => execute(session), TX_OPTIONS);
+-    }
+-    const fingerprint = requestFingerprint(actorId, operation, resourceKey, body);
+-    const recordId = idempotencyRecordId(actorId, operation, normalizedKey);
++  const fingerprint = requestFingerprint(actorId, operation, resourceKey, body);
++  const recordId = normalizedKey ? idempotencyRecordId(actorId, operation, normalizedKey) : null;
++  if (normalizedKey) {
+     const before = await col("idempotency").findOne({ _id: recordId });
+     if (before) return replayRecord(before, fingerprint);
+-    try {
+-      return await session.withTransaction(async () => {
+-        const inside = await readIdempotencyRecord(recordId, session);
+-        if (inside) return replayRecord(inside, fingerprint);
+-        const outcome = await execute(session);
+-        await col("idempotency").insertOne(
+-          {
+-            _id: recordId,
+-            actorId,
+-            operation,
+-            key: normalizedKey,
+-            fingerprint,
+-            responseStatus: outcome.status,
+-            responseBody: outcome.body,
+-            createdAt: new Date()
+-          },
+-          { session }
+-        );
+-        return { status: outcome.status, body: outcome.body, replayed: false };
+-      }, TX_OPTIONS);
+-    } catch (error) {
+-      if (error && error.code === 11000) {
+-        for (let attempt = 0; attempt < 20; attempt += 1) {
+-          const record = await col("idempotency").findOne({ _id: recordId });
+-          if (record) return replayRecord(record, fingerprint);
+-          await sleep(25);
+-        }
+-        throw new HttpError(409, "CONCURRENT_CONFLICT", "同一操作正在处理中，请稍后重试");
+-      }
+-      throw error;
+-    }
+-  } finally {
+-    await session.endSession();
+   }
++  const outcome = await execute(undefined);
++  if (normalizedKey) {
++    await col("idempotency").insertOne({
++      _id: recordId,
++      actorId,
++      operation,
++      key: normalizedKey,
++      fingerprint,
++      responseStatus: outcome.status,
++      responseBody: outcome.body,
++      createdAt: new Date()
++    });
++  }
++  return { status: outcome.status, body: outcome.body, replayed: false };
+ }
+ 
+ async function assertApplicantEligible(session, applicantId, shift) {

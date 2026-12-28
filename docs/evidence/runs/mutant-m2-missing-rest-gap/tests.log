@@ -1,0 +1,150 @@
+﻿#1 [internal] load local bake definitions
+#1 reading from stdin 1.24kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 205B 0.0s done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for mcr.microsoft.com/playwright:v1.65.1-noble
+#3 DONE 0.1s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 108B 0.0s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 425B 0.0s done
+#5 DONE 0.1s
+
+#6 [1/5] FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+#6 resolve mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 0.1s done
+#6 DONE 0.2s
+
+#7 [3/5] COPY package*.json ./
+#7 CACHED
+
+#8 [4/5] RUN npm ci --no-audit --no-fund
+#8 CACHED
+
+#9 [2/5] WORKDIR /verifier
+#9 CACHED
+
+#10 [5/5] COPY . .
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers 0.0s done
+#11 exporting manifest sha256:2eafa964388a2b4838de043d296275835a7c957c79283f8e113724c0b8289aee 0.1s done
+#11 exporting config sha256:b7bebdfe533a4192f6ecd24477e716f0a35ab288868f8adc0cbb67c181ca9e5a
+#11 exporting config sha256:b7bebdfe533a4192f6ecd24477e716f0a35ab288868f8adc0cbb67c181ca9e5a 0.2s done
+#11 exporting attestation manifest sha256:139c52d3624aa88a8f98653c27f8291d2ff4921e6c58780647488ba157544f51 0.1s done
+#11 exporting manifest list sha256:23ab42cb4ffd0e093fe34f7b7da57c93265620f51c19c70fb1d86f896d4fd2ca
+#11 exporting manifest list sha256:23ab42cb4ffd0e093fe34f7b7da57c93265620f51c19c70fb1d86f896d4fd2ca 0.0s done
+#11 naming to docker.io/library/ttv_mutant-m2-missing-rest-g_02a494-verifier:latest 0.0s done
+#11 unpacking to docker.io/library/ttv_mutant-m2-missing-rest-g_02a494-verifier:latest 0.0s done
+#11 DONE 0.6s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.0s
+[verifier] SCOPE=all TEST_LABEL=mutant-m2-missing-rest-gap files=tests/regression.test.mjs,tests/api.test.mjs,tests/ui.test.mjs
+✔ API-01 发布权限与唯一开放: 未登录 401；非本人被拒且不落库；本人发布 201 并保存版本；重复发布 409 SWAP_ALREADY_OPEN (1414.111419ms)
+✔ API-02 仅未来班次: 已开始或已结束的班次不能发布，未开始班次可以发布 (4005.06066ms)
+✔ API-03 取消发布: 非发布者 403 NOT_POSTING_OWNER；取消后 pending 变 closed、班次归属与 scheduleVersion 不变；取消后可重新发布 (769.421208ms)
+✔ API-04 撤回申请: 未登录 401、非申请人 403 NOT_APPLICATION_OWNER、非待处理 409；撤回不改归属或发布状态、不写审计 (1014.254884ms)
+✔ API-05 申请权限与状态: 未登录 401；本人班 409 OWN_SHIFT；非开放换班不可申请；不存在的换班 404 (1197.022477ms)
+✔ API-06 岗位多资质: 缺少任一 requiredQualification 返回 409 QUALIFICATIONS_MISSING 且不落库；补齐后成功 (937.718523ms)
+✔ API-07 资质有效期边界: validUntil 恰好等于班次结束时刻通过；少 1 分钟 409 QUALIFICATIONS_EXPIRED (1436.585962ms)
+✖ API-08 休息边界: 前班后班恰好 10 小时通过；少 1 分钟 409 REST_INSUFFICIENT (1799.168796ms)
+✖ API-09 半开区间重叠: 严格重叠 409 SHIFT_OVERLAP；紧邻不算重叠但休息不足 409 REST_INSUFFICIENT (1471.2356ms)
+✔ API-10 累计 20 小时边界: 恰好 20 小时申请通过并可批准；20 小时零 1 分钟 409 HOURS_EXCEEDED (1536.884326ms)
+✔ API-11 申请不占工时与审批重查: 两个各自合规的申请都受理；先批一个后另一个 409 HOURS_EXCEEDED 且无半更新 (1353.023488ms)
+✔ API-12 通过审批: 改归属、swap filled、其他 pending 变 closed、审计字段齐全；重复通过 409 APPLICATION_NOT_PENDING 且不重复审计；filled 不可再取消/申请 (1741.618911ms)
+✔ API-13 拒绝申请: 志愿者 403 FORBIDDEN、未登录 401；拒绝后 swap 仍 open、归属与版本不变、无审计；非待处理不可再通过 (1742.791866ms)
+✔ API-14 审计只追加: 拒绝/撤回/取消/失败审批不新增，一次成功通过恰好新增一条；不存在新增或删除审计的写接口 (3577.788003ms)
+✔ API-15 排班版本: PATCH 班次后 apply 与 approve 均返回 409 STALE_SCHEDULE 且不改状态 (1911.993493ms)
+✔ API-16 幂等重放: 发布/申请/撤回/通过/拒绝/取消同键同内容返回同一资源、不重复写入、不重复审计 (1647.402612ms)
+✔ API-17 幂等冲突(发布/申请/通过): 同主体同操作同键但内容或资源不同 409 IDEMPOTENCY_CONFLICT，且不产生副作用 (1583.973584ms)
+✔ API-18 幂等冲突(取消/撤回/拒绝): 同键不同资源 409 IDEMPOTENCY_CONFLICT，且不改变第二个目标 (1183.461429ms)
+✔ API-19 幂等键作用域: 跨操作复用同一键互不冲突；不同主体复用同一键也互不冲突 (745.014951ms)
+✔ API-20 浏览筛选与分页: 默认只列 open；role/date/status 过滤；稳定排序、分页 total/hasMore 与非法参数 (2253.801431ms)
+✔ API-21 我的换班/我的申请/详情可见性: 仅本人数据；发布者与协调员可见全部申请，其他成员只可见自己的申请 (3010.895727ms)
+✔ API-22 协调员看板: 志愿者 403、未登录 401；含全部换班与申请；role/date/status 过滤、稳定分页、审计过滤与字段 (3732.415264ms)
+✔ API-23 查询次数上界: 12 条看板 <= 10、12 条审计 <= 8、12 条浏览 <= 10、12 条我的申请 <= 10 次应用读操作 (5817.480113ms)
+ℹ dashboard 12 items (limit=50): 8 app read operation(s), 8 profile entries in window
+ℹ audit 12 items (limit=12): 4 app read operation(s), 4 profile entries in window
+ℹ browse 12 items (limit=50): 7 app read operation(s), 7 profile entries in window
+ℹ applications/mine 12 items (limit=50): 7 app read operation(s), 7 profile entries in window
+✔ API-24 并发双批同一换班: 两位协调员同时通过两个申请只成功一个；失败方 409 且最终状态一致、仅一条审计 (3083.453623ms)
+✔ API-25 并发批准同一申请人的两个换班: 各自合规但合并超 20 小时，只成功一个；失败方 409 且无半更新 (6546.029983ms)
+✔ 旧功能-健康检查: /api/health 报告数据库可用 (152.543913ms)
+✔ 旧功能-登录会话: 错误密码 401；登录后 me 返回本人；退出清除 Cookie (256.290721ms)
+✔ 旧功能-个人日程: /api/shifts/mine 只返回分配给自己的班次 (114.700773ms)
+✔ 旧功能-权限: 志愿者不能调用协调员接口；未登录 401 (285.328562ms)
+✔ 旧功能-协调员维护: 创建岗位/成员/班次，PATCH 班次后 scheduleVersion 递增 (620.210413ms)
+✔ 旧功能-入场核验: 无资质拒绝、过期拒绝、已排班且资质有效通过、未排班拒绝 (839.302699ms)
+✔ 旧功能-入场核验权限: 志愿者调用核验接口 403，未登录 401 (115.248583ms)
+✔ UI-01 登录失败反馈: 错误密码显示 #login-alert（role=alert、aria-live）并给出原因；1280/390 无横向滚动 (2273.870495ms)
+✔ UI-02 键盘登录与退出: Tab 可达表单，Enter 提交登录并跳转；键盘退出后会话失效 (1633.254659ms)
+✔ UI-03 志愿者键盘发布换班: Enter 提交后 #my-postings 出现 open 发布并回读一致；1280/390 无横向滚动 (2555.808967ms)
+✔ UI-04 志愿者键盘申请: 成功申请进入 pending；不合约申请 409 时保留申请说明并显示 role=alert 原因；刷新后回读一致 (3938.870428ms)
+✔ UI-05 志愿者键盘撤回与取消: 撤回待处理申请、取消自己的开放发布；刷新后状态与接口一致 (3861.08836ms)
+✔ UI-06 协调员看板: 键盘分页/筛选/通过/拒绝与审计显示；刷新后回读一致；1280 无横向滚动 (8992.160516ms)
+✔ UI-07 协调员审批冲突: 页面打开后申请被 API 通过，审核备注保留并显示 role=alert；390 无横向滚动；刷新回读实际 filled/approved (3438.624729ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 37
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 87094.271581
+
+✖ failing tests:
+
+test at tests/api.test.mjs:268:1
+✖ API-08 休息边界: 前班后班恰好 10 小时通过；少 1 分钟 409 REST_INSUFFICIENT (1799.168796ms)
+  AssertionError [ERR_ASSERTION]: 9h59 rest before target: expected status 409 but got 201: {"ok":true,"application":{"id":"app_f58e90c8-f1e2-47df-bfc0-a09ee0324e7b","swapId":"swp_345a4941-28ad-4e0e-b832-28bde05677d7","shiftId":"shf_8d637e90-7145-433c-b31d-fc84d10ce51b","applicantId":"mem_2e1e3e2d-dfef-4910-a69a-8290d11dbed8","note":"","status":"pending","createdAt":"2026-12-28T17:18:06.294Z","updatedAt":"2026-12-28T17:18:06.294Z","decisionNote":"","decidedAt":null,"decidedBy":null,"applicantDisplayName":"验收成员 vol_2ffe98e6_16"}}
+      at expectError (file:///verifier/tests/helpers.mjs:101:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:283:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:289:1
+✖ API-09 半开区间重叠: 严格重叠 409 SHIFT_OVERLAP；紧邻不算重叠但休息不足 409 REST_INSUFFICIENT (1471.2356ms)
+  AssertionError [ERR_ASSERTION]: 紧邻前班: expected status 409 but got 201: {"ok":true,"application":{"id":"app_91e8be23-1cef-428b-8087-857494a8bdf0","swapId":"swp_1fcdf501-7942-450a-9542-9f2e034e2a7a","shiftId":"shf_9283e50d-be34-4cdc-a382-dd55221b79f4","applicantId":"mem_49f025f0-c208-4691-8902-0ca72119a87c","note":"紧邻前班","status":"pending","createdAt":"2026-12-28T17:18:07.753Z","updatedAt":"2026-12-28T17:18:07.753Z","decisionNote":"","decidedAt":null,"decidedBy":null,"applicantDisplayName":"验收成员 vol_2ffe98e6_1j"}}
+      at expectError (file:///verifier/tests/helpers.mjs:101:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:305:5)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+ Container ttv_mutant-m2-missing-rest-g_02a494-web-1 Running 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-1 Running 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-1 Waiting 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-1 Healthy 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-init-1 Starting 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-init-1 Started 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-init-1 Waiting 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-init-1 Exited 
+ Image ttv_mutant-m2-missing-rest-g_02a494-verifier Building 
+ Image ttv_mutant-m2-missing-rest-g_02a494-verifier Built 
+ Container ttv_mutant-m2-missing-rest-g_02a494-web-1 Waiting 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-init-1 Waiting 
+ Container ttv_mutant-m2-missing-rest-g_02a494-web-1 Healthy 
+ Container ttv_mutant-m2-missing-rest-g_02a494-mongo-init-1 Exited 
+ Container ttv_mutant-m2-missing-rest-g_02a494-verifier-run-6fbb00d0c23a Creating 
+ Container ttv_mutant-m2-missing-rest-g_02a494-verifier-run-6fbb00d0c23a Created 

@@ -1,0 +1,1728 @@
+diff --git a/public/app.js b/public/app.js
+index 0a67edd..e79a183 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -3,13 +3,13 @@ const app = document.querySelector("#app");
+ async function api(path, options = {}) {
+   const response = await fetch(path, {
+     credentials: "same-origin",
+-    headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
+-    ...options
++    ...options,
++    headers: { "Content-Type": "application/json", ...(options.headers ?? {}) }
+   });
+   let body = null;
+   try { body = await response.json(); } catch { body = null; }
+   if (!response.ok) {
+-    const error = new Error(body && body.message ? body.message : "请求失败");
++    const error = new Error(body && body.message ? body.message : "请求失败，请稍后重试");
+     error.status = response.status;
+     error.code = body && body.error;
+     throw error;
+@@ -22,9 +22,61 @@ function escapeHtml(value) {
+ }
+ 
+ function formatDate(value) {
++  if (!value) return "—";
+   try {
+     return new Intl.DateTimeFormat("zh-CN", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value)) + " UTC";
+-  } catch { return value; }
++  } catch { return String(value); }
++}
++
++const STATUS_LABELS = {
++  open: "开放中",
++  filled: "已完成",
++  cancelled: "已取消",
++  pending: "待处理",
++  approved: "已通过",
++  rejected: "已拒绝",
++  withdrawn: "已撤回",
++  closed: "已关闭"
++};
++const statusLabel = (status) => STATUS_LABELS[status] ?? status;
++
++function showAlert(id, text, kind = "error") {
++  const box = document.getElementById(id);
++  if (!box) return;
++  box.textContent = text;
++  box.className = "alert " + kind;
++  box.hidden = false;
++}
++
++function makeId() {
++  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") return globalThis.crypto.randomUUID();
++  return "key-" + Date.now() + "-" + Math.random().toString(16).slice(2);
++}
++
++function navHtml(user) {
++  const links = [];
++  if (window.location.pathname === "/coordinator") links.push('<a href="/volunteer">我的日程</a>');
++  else if (user.role === "coordinator") links.push('<a href="/coordinator">协调员看板</a>');
++  return `
++    <nav class="nav" aria-label="主导航">
++      <div class="nav-links">
++        <strong>TideTurn</strong>
++        <span class="badge">${escapeHtml(user.displayName)} · ${user.role === "coordinator" ? "协调员" : "志愿者"}</span>
++      </div>
++      <div class="nav-links">
++        ${links.join("")}
++        <button id="logout-btn" class="secondary" type="button">退出</button>
++      </div>
++    </nav>`;
++}
++
++function bindLogout() {
++  const button = document.querySelector("#logout-btn");
++  if (!button) return;
++  button.addEventListener("click", async () => {
++    try { await api("/api/auth/logout", { method: "POST", body: "{}" }); } catch { /* keep navigating */ }
++    window.location.href = "/login";
++  });
+ }
+ 
+ function renderLogin() {
+@@ -32,81 +84,576 @@ function renderLogin() {
+     <main id="main" class="shell narrow">
+       <section class="card stack">
+         <h1>TideTurn 换班集市</h1>
+-        <p class="muted">TideTurn 海岸艺术节 · 志愿者排班平台</p>
++        <p class="muted">TideTurn 海岸艺术节 · 志愿者排班与换班平台</p>
+         <form id="login-form" class="stack">
+           <div class="field"><label for="username">用户名</label><input id="username" name="username" autocomplete="username" required></div>
+           <div class="field"><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+           <button type="submit">登录</button>
+-          <div id="login-alert" class="alert error hidden" role="alert" aria-live="assertive"></div>
++          <div id="login-alert" class="alert error hidden" role="alert" aria-live="assertive" hidden></div>
+         </form>
+         <p class="meta">合成演示账号：rowan、sasha（协调员）；mira、jonas、talia、owen、priya、dante（志愿者）。</p>
+       </section>
+     </main>`;
+   document.querySelector("#login-form").addEventListener("submit", async (event) => {
+     event.preventDefault();
+-    const alertBox = document.querySelector("#login-alert");
+-    alertBox.classList.add("hidden");
++    const alertBox = document.getElementById("login-alert");
++    alertBox.hidden = true;
+     try {
+       const result = await api("/api/auth/login", {
+         method: "POST",
+         body: JSON.stringify({
+-          username: document.querySelector("#username").value.trim(),
+-          password: document.querySelector("#password").value
++          username: document.getElementById("username").value.trim(),
++          password: document.getElementById("password").value
+         })
+       });
+       window.location.href = result.user.role === "coordinator" ? "/coordinator" : "/volunteer";
+     } catch (error) {
+-      alertBox.textContent = error.message;
+-      alertBox.classList.remove("hidden");
++      showAlert("login-alert", error.message, "error");
+     }
+   });
+ }
+ 
+-function renderVolunteer(user, shifts) {
++const volunteerState = {
++  user: null,
++  roles: [],
++  myPostings: { page: 1, limit: 5, total: 0 },
++  myApplications: { page: 1, limit: 5, total: 0 },
++  browse: { page: 1, limit: 5, total: 0 },
++  myPostingsSeq: 0,
++  myApplicationsSeq: 0,
++  browseSeq: 0,
++  myShifts: []
++};
++
++async function renderVolunteer(user) {
++  volunteerState.user = user;
++  volunteerState.roles = (await api("/api/roles")).roles;
++  const roleOptions = volunteerState.roles.map((role) => `<option value="${escapeHtml(role.id)}">${escapeHtml(role.name)}</option>`).join("");
+   app.innerHTML = `
+     <main id="main" class="shell">
+-      <nav class="nav" aria-label="主导航">
+-        <div class="nav-links"><strong>TideTurn</strong><span class="badge">${escapeHtml(user.displayName)}</span></div>
+-        <div class="nav-links"><button id="logout-btn" class="secondary" type="button">退出</button></div>
+-      </nav>
++      ${navHtml(user)}
++      <section class="card stack">
++        <h1>我的日程与换班</h1>
++        <h2 id="schedule-heading">我的日程</h2>
++        <div id="schedule-list" class="list" aria-labelledby="schedule-heading"></div>
++        <form id="publish-form" class="row">
++          <div class="field">
++            <label for="publish-shift">选择要换出的未来班次</label>
++            <select id="publish-shift"></select>
++          </div>
++          <button type="submit">发布换班</button>
++        </form>
++        <div id="publish-alert" class="alert error hidden" role="alert" aria-live="assertive" hidden></div>
++      </section>
++
+       <section class="card stack">
+-        <h1>我的日程</h1>
+-        <p class="muted">以下为已经排给你的班次。</p>
+-        <div id="schedule-list" class="list">
+-          ${shifts.length ? shifts.map((shift) => `
+-            <article class="item">
+-              <h3>${escapeHtml(shift.title)}</h3>
+-              <p class="meta">岗位：${escapeHtml(shift.roleId)} · ${escapeHtml(formatDate(shift.startAt))} 至 ${escapeHtml(formatDate(shift.endAt))}</p>
+-            </article>`).join("") : '<p class="muted">当前没有排班。</p>'}
++        <h2>我的换班发布</h2>
++        <form id="my-filter-form" class="row">
++          <div class="field"><label for="my-role">按岗位筛选我的发布</label><select id="my-role"><option value="">全部岗位</option>${roleOptions}</select></div>
++          <div class="field"><label for="my-date">按日期筛选我的发布</label><input id="my-date" type="date"></div>
++          <div class="field"><label for="my-status">按状态筛选我的发布</label><select id="my-status"><option value="">全部状态</option><option value="open">开放中</option><option value="filled">已完成</option><option value="cancelled">已取消</option></select></div>
++          <button type="submit" class="secondary">筛选</button>
++        </form>
++        <div id="my-alert" class="alert error hidden" role="alert" aria-live="assertive" hidden></div>
++        <div id="my-postings" class="list"></div>
++        <div class="inline pager">
++          <button id="my-prev" class="secondary" type="button">上一页</button>
++          <span id="my-page-info" class="meta"></span>
++          <button id="my-next" class="secondary" type="button">下一页</button>
+         </div>
+       </section>
++
++      <section class="card stack">
++        <h2>我的申请</h2>
++        <form id="app-filter-form" class="row">
++          <div class="field"><label for="app-role">按岗位筛选我的申请</label><select id="app-role"><option value="">全部岗位</option>${roleOptions}</select></div>
++          <div class="field"><label for="app-date">按日期筛选我的申请</label><input id="app-date" type="date"></div>
++          <div class="field"><label for="app-status">按状态筛选我的申请</label><select id="app-status"><option value="">全部状态</option><option value="pending">待处理</option><option value="approved">已通过</option><option value="rejected">已拒绝</option><option value="withdrawn">已撤回</option><option value="closed">已关闭</option></select></div>
++          <button type="submit" class="secondary">筛选</button>
++        </form>
++        <div id="app-alert" class="alert error hidden" role="alert" aria-live="assertive" hidden></div>
++        <div id="my-applications" class="list"></div>
++        <div class="inline pager">
++          <button id="app-prev" class="secondary" type="button">上一页</button>
++          <span id="app-page-info" class="meta"></span>
++          <button id="app-next" class="secondary" type="button">下一页</button>
++        </div>
++      </section>
++
+       <section class="card stack">
+-        <h2>换班集市</h2>
+-        <p class="muted">换班发布、申请与审批的新功能模块尚未实现；本工作区保留了登录、日程与协调员基础接口。</p>
++        <h2>浏览开放换班</h2>
++        <form id="browse-filter-form" class="row">
++          <div class="field"><label for="browse-role">按岗位筛选开放换班</label><select id="browse-role"><option value="">全部岗位</option>${roleOptions}</select></div>
++          <div class="field"><label for="browse-date">按日期筛选开放换班</label><input id="browse-date" type="date"></div>
++          <div class="field"><label for="browse-status">按状态筛选开放换班</label><select id="browse-status"><option value="open">开放中</option><option value="filled">已完成</option><option value="cancelled">已取消</option><option value="all">全部状态</option></select></div>
++          <button type="submit" class="secondary">筛选</button>
++        </form>
++        <div id="browse-alert" class="alert error hidden" role="alert" aria-live="assertive" hidden></div>
++        <div id="browse-list" class="list"></div>
++        <div class="inline pager">
++          <button id="browse-prev" class="secondary" type="button">上一页</button>
++          <span id="browse-page-info" class="meta"></span>
++          <button id="browse-next" class="secondary" type="button">下一页</button>
++        </div>
+       </section>
+     </main>`;
+-  document.querySelector("#logout-btn").addEventListener("click", async () => {
+-    await api("/api/auth/logout", { method: "POST", body: "{}" });
+-    window.location.href = "/login";
++  bindLogout();
++
++  document.getElementById("publish-form").addEventListener("submit", async (event) => {
++    event.preventDefault();
++    const select = document.getElementById("publish-shift");
++    if (!select.value) {
++      showAlert("publish-alert", "请选择一张尚未开始的本人班次。", "error");
++      return;
++    }
++    const button = event.submitter ?? document.querySelector("#publish-form button[type=submit]");
++    if (button) button.disabled = true;
++    try {
++      const result = await api("/api/swaps", {
++        method: "POST",
++        headers: { "Idempotency-Key": makeId() },
++        body: JSON.stringify({ shiftId: select.value })
++      });
++      showAlert("publish-alert", "换班已发布，班次：" + (result.swap?.shift?.title ?? select.value) + "。", "ok");
++      await Promise.all([loadSchedule(), loadMyPostings(), loadBrowse()]);
++    } catch (error) {
++      showAlert("publish-alert", error.message, "error");
++    } finally {
++      if (button) button.disabled = false;
++    }
++  });
++
++  document.getElementById("my-filter-form").addEventListener("submit", async (event) => {
++    event.preventDefault();
++    volunteerState.myPostings.page = 1;
++    await loadMyPostings();
++  });
++  document.getElementById("app-filter-form").addEventListener("submit", async (event) => {
++    event.preventDefault();
++    volunteerState.myApplications.page = 1;
++    await loadMyApplications();
++  });
++  document.getElementById("browse-filter-form").addEventListener("submit", async (event) => {
++    event.preventDefault();
++    volunteerState.browse.page = 1;
++    await loadBrowse();
++  });
++  for (const id of ["my-role", "my-status"]) {
++    document.getElementById(id).addEventListener("change", async () => {
++      volunteerState.myPostings.page = 1;
++      await loadMyPostings();
++    });
++  }
++  for (const id of ["app-role", "app-status"]) {
++    document.getElementById(id).addEventListener("change", async () => {
++      volunteerState.myApplications.page = 1;
++      await loadMyApplications();
++    });
++  }
++  document.getElementById("browse-role").addEventListener("change", async () => {
++    volunteerState.browse.page = 1;
++    await loadBrowse();
++  });
++  document.getElementById("browse-status").addEventListener("change", async () => {
++    volunteerState.browse.page = 1;
++    await loadBrowse();
++  });
++  for (const [id, reload] of [
++    ["my-date", async () => { volunteerState.myPostings.page = 1; await loadMyPostings(); }],
++    ["app-date", async () => { volunteerState.myApplications.page = 1; await loadMyApplications(); }],
++    ["browse-date", async () => { volunteerState.browse.page = 1; await loadBrowse(); }]
++  ]) {
++    const dateInput = document.getElementById(id);
++    dateInput.addEventListener("input", reload);
++    dateInput.addEventListener("change", reload);
++  }
++
++  document.getElementById("my-prev").addEventListener("click", async () => {
++    if (volunteerState.myPostings.page > 1) { volunteerState.myPostings.page -= 1; await loadMyPostings(); }
++  });
++  document.getElementById("my-next").addEventListener("click", async () => {
++    if (volunteerState.myPostings.page * volunteerState.myPostings.limit < volunteerState.myPostings.total) { volunteerState.myPostings.page += 1; await loadMyPostings(); }
++  });
++  document.getElementById("app-prev").addEventListener("click", async () => {
++    if (volunteerState.myApplications.page > 1) { volunteerState.myApplications.page -= 1; await loadMyApplications(); }
++  });
++  document.getElementById("app-next").addEventListener("click", async () => {
++    if (volunteerState.myApplications.page * volunteerState.myApplications.limit < volunteerState.myApplications.total) { volunteerState.myApplications.page += 1; await loadMyApplications(); }
++  });
++  document.getElementById("browse-prev").addEventListener("click", async () => {
++    if (volunteerState.browse.page > 1) { volunteerState.browse.page -= 1; await loadBrowse(); }
++  });
++  document.getElementById("browse-next").addEventListener("click", async () => {
++    if (volunteerState.browse.page * volunteerState.browse.limit < volunteerState.browse.total) { volunteerState.browse.page += 1; await loadBrowse(); }
++  });
++
++  document.getElementById("my-postings").addEventListener("click", async (event) => {
++    const button = event.target.closest("button[data-cancel-swap]");
++    if (!button) return;
++    button.disabled = true;
++    try {
++      await api("/api/swaps/" + button.dataset.cancelSwap + "/cancel", {
++        method: "POST",
++        headers: { "Idempotency-Key": makeId() },
++        body: "{}"
++      });
++      showAlert("my-alert", "换班发布已取消，原排班保持不变。", "ok");
++      await Promise.all([loadMyPostings(), loadBrowse()]);
++    } catch (error) {
++      showAlert("my-alert", error.message, "error");
++    } finally {
++      button.disabled = false;
++    }
++  });
++
++  document.getElementById("my-applications").addEventListener("click", async (event) => {
++    const button = event.target.closest("button[data-withdraw-application]");
++    if (!button) return;
++    const swapId = button.dataset.swapId;
++    const appId = button.dataset.withdrawApplication;
++    button.disabled = true;
++    try {
++      await api("/api/swaps/" + swapId + "/applications/" + appId + "/withdraw", {
++        method: "POST",
++        headers: { "Idempotency-Key": makeId() },
++        body: "{}"
++      });
++      showAlert("app-alert", "申请已撤回。", "ok");
++      await Promise.all([loadMyApplications(), loadBrowse()]);
++    } catch (error) {
++      showAlert("app-alert", error.message, "error");
++    } finally {
++      button.disabled = false;
++    }
++  });
++
++  document.getElementById("browse-list").addEventListener("click", async (event) => {
++    const button = event.target.closest("button[data-apply-swap]");
++    if (!button) return;
++    const swapId = button.dataset.applySwap;
++    const noteInput = document.getElementById("apply-note-" + swapId);
++    const note = noteInput ? noteInput.value : "";
++    button.disabled = true;
++    try {
++      await api("/api/swaps/" + swapId + "/applications", {
++        method: "POST",
++        headers: { "Idempotency-Key": makeId() },
++        body: JSON.stringify({ note })
++      });
++      showAlert("browse-alert", "申请已提交，等待协调员审批。", "ok");
++      await Promise.all([loadBrowse(), loadMyApplications()]);
++    } catch (error) {
++      showAlert("browse-alert", error.message, "error");
++    } finally {
++      button.disabled = false;
++    }
+   });
++
++  await Promise.all([loadSchedule(), loadMyPostings(), loadMyApplications(), loadBrowse()]);
++}
++
++async function loadSchedule() {
++  const container = document.getElementById("schedule-list");
++  if (!container) return;
++  try {
++    const result = await api("/api/shifts/mine");
++    volunteerState.myShifts = result.shifts;
++    container.innerHTML = result.shifts.length
++      ? result.shifts.map((shift) => `
++        <article class="item" data-shift-id="${escapeHtml(shift.id)}">
++          <h3>${escapeHtml(shift.title)}</h3>
++          <p class="meta">岗位：${escapeHtml(shift.roleId)} · ${escapeHtml(formatDate(shift.startAt))} 至 ${escapeHtml(formatDate(shift.endAt))} · 排班版本 v${escapeHtml(shift.scheduleVersion)}</p>
++        </article>`).join("")
++      : '<p class="muted">当前没有排班。</p>';
++    const select = document.getElementById("publish-shift");
++    if (select) {
++      const future = result.shifts.filter((shift) => new Date(shift.startAt).getTime() > Date.now());
++      select.innerHTML = future.length
++        ? future.map((shift) => `<option value="${escapeHtml(shift.id)}">${escapeHtml(shift.title)} · ${escapeHtml(formatDate(shift.startAt))}</option>`).join("")
++        : '<option value="">暂无可发布的未来班次</option>';
++    }
++  } catch (error) {
++    showAlert("publish-alert", error.message, "error");
++  }
++}
++
++async function loadMyPostings() {
++  const container = document.getElementById("my-postings");
++  if (!container) return;
++  const seq = ++volunteerState.myPostingsSeq;
++  try {
++    const params = new URLSearchParams();
++    const role = document.getElementById("my-role").value;
++    const date = document.getElementById("my-date").value;
++    const status = document.getElementById("my-status").value;
++    if (role) params.set("role", role);
++    if (date) params.set("date", date);
++    if (status) params.set("status", status);
++    params.set("page", String(volunteerState.myPostings.page));
++    params.set("limit", String(volunteerState.myPostings.limit));
++    const result = await api("/api/swaps/mine?" + params.toString());
++    if (seq !== volunteerState.myPostingsSeq) return;
++    volunteerState.myPostings.total = result.total;
++    container.innerHTML = result.items.length
++      ? result.items.map((swap) => `
++        <article class="item" data-swap-id="${escapeHtml(swap.id)}" data-status="${escapeHtml(swap.status)}">
++          <h3>${escapeHtml(swap.shift?.title ?? "班次")} <span class="badge">${escapeHtml(statusLabel(swap.status))}</span></h3>
++          <p class="meta">岗位：${escapeHtml(swap.shift?.roleName ?? swap.shift?.roleId ?? "—")} · 班次：${escapeHtml(formatDate(swap.shift?.startAt))} 至 ${escapeHtml(formatDate(swap.shift?.endAt))} · 排班版本 v${escapeHtml(swap.scheduleVersion)}</p>
++          <p class="meta">开放版本与当前排班版本${swap.shift && swap.shift.scheduleVersion === swap.scheduleVersion ? "一致" : "不一致，建议取消后重新发布"}。</p>
++          <div class="apps">
++            ${(swap.applications ?? []).length
++              ? swap.applications.map((application) => `<p class="meta">申请：${escapeHtml(application.applicantDisplayName ?? application.applicantId)} · ${escapeHtml(statusLabel(application.status))}${application.note ? " · 说明：" + escapeHtml(application.note) : ""}</p>`).join("")
++              : '<p class="meta">暂无申请。</p>'}
++          </div>
++          ${swap.status === "open" ? `<button type="button" class="danger" data-cancel-swap="${escapeHtml(swap.id)}">取消换班</button>` : ""}
++        </article>`).join("")
++      : '<p class="muted">没有符合条件的换班发布。</p>';
++    updatePager("my", volunteerState.myPostings, result.total);
++  } catch (error) {
++    if (seq === volunteerState.myPostingsSeq) showAlert("my-alert", error.message, "error");
++  }
++}
++
++async function loadMyApplications() {
++  const container = document.getElementById("my-applications");
++  if (!container) return;
++  const seq = ++volunteerState.myApplicationsSeq;
++  try {
++    const params = new URLSearchParams();
++    const role = document.getElementById("app-role").value;
++    const date = document.getElementById("app-date").value;
++    const status = document.getElementById("app-status").value;
++    if (role) params.set("role", role);
++    if (date) params.set("date", date);
++    if (status) params.set("status", status);
++    params.set("page", String(volunteerState.myApplications.page));
++    params.set("limit", String(volunteerState.myApplications.limit));
++    const result = await api("/api/applications/mine?" + params.toString());
++    if (seq !== volunteerState.myApplicationsSeq) return;
++    volunteerState.myApplications.total = result.total;
++    container.innerHTML = result.items.length
++      ? result.items.map((application) => `
++        <article class="item" data-application-id="${escapeHtml(application.id)}" data-swap-id="${escapeHtml(application.swapId)}" data-status="${escapeHtml(application.status)}">
++          <h3>${escapeHtml(application.shift?.title ?? "班次")} <span class="badge">${escapeHtml(statusLabel(application.status))}</span></h3>
++          <p class="meta">发布者：${escapeHtml(application.swap?.ownerDisplayName ?? "—")} · 岗位：${escapeHtml(application.shift?.roleName ?? "—")} · ${escapeHtml(formatDate(application.shift?.startAt))} 至 ${escapeHtml(formatDate(application.shift?.endAt))}</p>
++          <p class="meta">我的说明：${escapeHtml(application.note || "（无）")}</p>
++          ${application.decisionNote ? `<p class="meta">审核备注：${escapeHtml(application.decisionNote)}</p>` : ""}
++          ${application.status === "pending" ? `<button type="button" class="danger" data-withdraw-application="${escapeHtml(application.id)}" data-swap-id="${escapeHtml(application.swapId)}">撤回申请</button>` : ""}
++        </article>`).join("")
++      : '<p class="muted">没有符合条件的申请。</p>';
++    updatePager("app", volunteerState.myApplications, result.total);
++  } catch (error) {
++    if (seq === volunteerState.myApplicationsSeq) showAlert("app-alert", error.message, "error");
++  }
++}
++
++async function loadBrowse() {
++  const container = document.getElementById("browse-list");
++  if (!container) return;
++  const seq = ++volunteerState.browseSeq;
++  try {
++    const params = new URLSearchParams();
++    const role = document.getElementById("browse-role").value;
++    const date = document.getElementById("browse-date").value;
++    const status = document.getElementById("browse-status").value || "open";
++    if (role) params.set("role", role);
++    if (date) params.set("date", date);
++    params.set("status", status);
++    params.set("page", String(volunteerState.browse.page));
++    params.set("limit", String(volunteerState.browse.limit));
++    const result = await api("/api/swaps?" + params.toString());
++    if (seq !== volunteerState.browseSeq) return;
++    volunteerState.browse.total = result.total;
++    container.innerHTML = result.items.length
++      ? result.items.map((swap) => {
++          const isMine = swap.ownerId === volunteerState.user.id;
++          return `
++        <article class="item" data-swap-id="${escapeHtml(swap.id)}" data-status="${escapeHtml(swap.status)}">
++          <h3>${escapeHtml(swap.shift?.title ?? "班次")} <span class="badge">${escapeHtml(statusLabel(swap.status))}</span></h3>
++          <p class="meta">岗位：${escapeHtml(swap.shift?.roleName ?? swap.shift?.roleId ?? "—")} · 发布者：${escapeHtml(swap.ownerDisplayName ?? "—")} · 班次：${escapeHtml(formatDate(swap.shift?.startAt))} 至 ${escapeHtml(formatDate(swap.shift?.endAt))} · 排班版本 v${escapeHtml(swap.scheduleVersion)}</p>
++          ${isMine ? '<p class="muted">这是你发布的换班，不能申请自己的班次。</p>' : `
++            <div class="field"><label for="apply-note-${escapeHtml(swap.id)}">申请说明</label><input id="apply-note-${escapeHtml(swap.id)}" maxlength="200" autocomplete="off" data-apply-note="${escapeHtml(swap.id)}"></div>
++            ${swap.status === "open" ? `<button type="button" data-apply-swap="${escapeHtml(swap.id)}">申请换班</button>` : ""}
++          `}
++        </article>`;
++        }).join("")
++      : '<p class="muted">没有符合条件的开放换班。</p>';
++    updatePager("browse", volunteerState.browse, result.total);
++  } catch (error) {
++    if (seq === volunteerState.browseSeq) showAlert("browse-alert", error.message, "error");
++  }
++}
++
++function updatePager(prefix, state, total) {
++  const info = document.getElementById(prefix + "-page-info");
++  const prev = document.getElementById(prefix + "-prev");
++  const next = document.getElementById(prefix + "-next");
++  const pages = Math.max(1, Math.ceil(total / state.limit));
++  if (info) info.textContent = "第 " + state.page + " / " + pages + " 页，共 " + total + " 条";
++  if (prev) prev.disabled = state.page <= 1;
++  if (next) next.disabled = state.page >= pages;
+ }
+ 
+-function renderCoordinatorShell(user) {
++const coordinatorState = { page: 1, limit: 10, total: 0, dashSeq: 0, auditSeq: 0 };
++
++async function renderCoordinator(user) {
++  const roles = (await api("/api/roles")).roles;
++  const roleOptions = roles.map((role) => `<option value="${escapeHtml(role.id)}">${escapeHtml(role.name)}</option>`).join("");
+   app.innerHTML = `
+     <main id="main" class="shell">
+-      <nav class="nav" aria-label="主导航">
+-        <div class="nav-links"><strong>TideTurn</strong><span class="badge">${escapeHtml(user.displayName)} · 协调员</span></div>
+-        <div class="nav-links"><button id="logout-btn" class="secondary" type="button">退出</button></div>
+-      </nav>
++      ${navHtml(user)}
++      <section class="card stack">
++        <h1>协调员换班看板</h1>
++        <form id="dash-filter-form" class="row">
++          <div class="field"><label for="dash-role">按岗位筛选看板</label><select id="dash-role"><option value="">全部岗位</option>${roleOptions}</select></div>
++          <div class="field"><label for="dash-date">按日期筛选看板</label><input id="dash-date" type="date"></div>
++          <div class="field"><label for="dash-status">按状态筛选看板</label><select id="dash-status"><option value="all">全部状态</option><option value="open">开放中</option><option value="filled">已完成</option><option value="cancelled">已取消</option></select></div>
++          <div class="field"><label for="dash-limit">每页条数</label><select id="dash-limit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></div>
++          <button type="submit" class="secondary">筛选</button>
++        </form>
++        <div id="dashboard-alert" class="alert error hidden" role="alert" aria-live="assertive" tabindex="-1" hidden></div>
++        <div id="dashboard-list" class="list"></div>
++        <div class="inline pager">
++          <button id="dash-prev" class="secondary" type="button">上一页</button>
++          <span id="dash-page-info" class="meta"></span>
++          <button id="dash-next" class="secondary" type="button">下一页</button>
++        </div>
++      </section>
+       <section class="card stack">
+-        <h1>协调员看板</h1>
+-        <p class="muted">协调员换班审批看板的新功能模块尚未实现。现有岗位、班次、入场核验与成员维护接口已保留。</p>
++        <h2>换班审计记录</h2>
++        <p class="muted">最近 20 条归属变更记录，按时间倒序排列。</p>
++        <div id="audit-list" class="list"></div>
+       </section>
+     </main>`;
+-  document.querySelector("#logout-btn").addEventListener("click", async () => {
+-    await api("/api/auth/logout", { method: "POST", body: "{}" });
+-    window.location.href = "/login";
++  bindLogout();
++  document.getElementById("dash-filter-form").addEventListener("submit", async (event) => {
++    event.preventDefault();
++    coordinatorState.page = 1;
++    coordinatorState.limit = Number(document.getElementById("dash-limit").value || "10");
++    await loadDashboard();
++  });
++  const reloadDashboardFromFilters = async () => {
++    coordinatorState.page = 1;
++    coordinatorState.limit = Number(document.getElementById("dash-limit").value || "10");
++    await loadDashboard();
++  };
++  for (const id of ["dash-role", "dash-status", "dash-limit"]) {
++    document.getElementById(id).addEventListener("change", reloadDashboardFromFilters);
++  }
++  const dashDate = document.getElementById("dash-date");
++  dashDate.addEventListener("input", reloadDashboardFromFilters);
++  dashDate.addEventListener("change", reloadDashboardFromFilters);
++  document.getElementById("dash-prev").addEventListener("click", async () => {
++    if (coordinatorState.page > 1) { coordinatorState.page -= 1; await loadDashboard(); }
+   });
++  document.getElementById("dash-next").addEventListener("click", async () => {
++    if (coordinatorState.page * coordinatorState.limit < coordinatorState.total) { coordinatorState.page += 1; await loadDashboard(); }
++  });
++  document.getElementById("dashboard-list").addEventListener("click", async (event) => {
++    const button = event.target.closest("button[data-decide]");
++    if (!button) return;
++    const swapId = button.dataset.swapId;
++    const appId = button.dataset.appId;
++    const action = button.dataset.decide;
++    const noteInput = document.getElementById("decision-note-" + appId);
++    const decisionNote = noteInput ? noteInput.value : "";
++    button.disabled = true;
++    try {
++      await api("/api/swaps/" + swapId + "/applications/" + appId + "/" + action, {
++        method: "POST",
++        headers: { "Idempotency-Key": makeId() },
++        body: JSON.stringify({ decisionNote })
++      });
++      showAlert("dashboard-alert", action === "approve" ? "已通过申请并完成换班。" : "已拒绝该申请，换班继续开放。", "ok");
++      await Promise.all([loadDashboard(), loadAudit()]);
++    } catch (error) {
++      showAlert("dashboard-alert", error.message, "error");
++      const alertBox = document.getElementById("dashboard-alert");
++      if (alertBox) alertBox.focus();
++    } finally {
++      button.disabled = false;
++    }
++  });
++  coordinatorState.limit = Number(document.getElementById("dash-limit").value || "10");
++  await Promise.all([loadDashboard(), loadAudit()]);
++}
++
++async function loadDashboard() {
++  const container = document.getElementById("dashboard-list");
++  if (!container) return;
++  const seq = ++coordinatorState.dashSeq;
++  try {
++    const params = new URLSearchParams();
++    const role = document.getElementById("dash-role").value;
++    const date = document.getElementById("dash-date").value;
++    const status = document.getElementById("dash-status").value;
++    if (role) params.set("role", role);
++    if (date) params.set("date", date);
++    if (status) params.set("status", status);
++    params.set("page", String(coordinatorState.page));
++    params.set("limit", String(coordinatorState.limit));
++    const result = await api("/api/curator/dashboard?" + params.toString());
++    if (seq !== coordinatorState.dashSeq) return;
++    coordinatorState.total = result.total;
++    container.innerHTML = result.items.length
++      ? result.items.map((swap) => `
++        <article class="item" data-swap-id="${escapeHtml(swap.id)}" data-status="${escapeHtml(swap.status)}">
++          <h3>${escapeHtml(swap.shift?.title ?? "班次")} <span class="badge">${escapeHtml(statusLabel(swap.status))}</span></h3>
++          <p class="meta">发布者：${escapeHtml(swap.ownerDisplayName ?? "—")} · 岗位：${escapeHtml(swap.shift?.roleName ?? swap.shift?.roleId ?? "—")} · 班次：${escapeHtml(formatDate(swap.shift?.startAt))} 至 ${escapeHtml(formatDate(swap.shift?.endAt))}</p>
++          <p class="meta">当前归属：${escapeHtml(swap.shift?.assignedMemberId ?? "—")} · 发布版本 v${escapeHtml(swap.scheduleVersion)} · 当前排班版本 v${escapeHtml(swap.shift?.scheduleVersion ?? "—")}</p>
++          <div class="apps">
++            ${(swap.applications ?? []).length ? swap.applications.map((application) => `
++              <div class="application" data-application-id="${escapeHtml(application.id)}" data-status="${escapeHtml(application.status)}">
++                <p><strong>${escapeHtml(application.applicantDisplayName ?? application.applicantId)}</strong> <span class="badge">${escapeHtml(statusLabel(application.status))}</span></p>
++                <p class="meta">申请说明：${escapeHtml(application.note || "（无）")}</p>
++                ${application.status === "pending" ? `
++                  <div class="field"><label for="decision-note-${escapeHtml(application.id)}">审核备注</label><input id="decision-note-${escapeHtml(application.id)}" maxlength="200" autocomplete="off" data-decision-note="${escapeHtml(application.id)}"></div>
++                  <div class="inline">
++                    <button type="button" data-decide="approve" data-swap-id="${escapeHtml(swap.id)}" data-app-id="${escapeHtml(application.id)}">通过</button>
++                    <button type="button" class="secondary" data-decide="reject" data-swap-id="${escapeHtml(swap.id)}" data-app-id="${escapeHtml(application.id)}">拒绝</button>
++                  </div>
++                ` : `
++                  <p class="meta">审核备注：${escapeHtml(application.decisionNote || "（无）")} · 处理时间：${escapeHtml(formatDate(application.decidedAt))}</p>
++                `}
++              </div>`).join("") : '<p class="meta">暂无申请。</p>'}
++          </div>
++        </article>`).join("")
++      : '<p class="muted">没有符合条件的换班。</p>';
++    updatePager("dash", coordinatorState, result.total);
++  } catch (error) {
++    if (seq === coordinatorState.dashSeq) showAlert("dashboard-alert", error.message, "error");
++  }
++}
++
++async function loadAudit() {
++  const container = document.getElementById("audit-list");
++  if (!container) return;
++  const seq = ++coordinatorState.auditSeq;
++  try {
++    const result = await api("/api/curator/audit?limit=20");
++    if (seq !== coordinatorState.auditSeq) return;
++    container.innerHTML = result.items.length
++      ? result.items.map((item) => `
++        <article class="item" data-audit-id="${escapeHtml(item.id)}">
++          <h3>换班通过 · ${escapeHtml(item.fromDisplayName ?? item.fromMemberId)} → ${escapeHtml(item.toDisplayName ?? item.toMemberId)}</h3>
++          <p class="meta">操作者：${escapeHtml(item.actorDisplayName ?? item.actorId)} · 时间：${escapeHtml(formatDate(item.at))} · 班次：${escapeHtml(item.shiftId)} · 申请：${escapeHtml(item.applicationId)}</p>
++        </article>`).join("")
++      : '<p class="muted">还没有审批审计记录。</p>';
++  } catch (error) {
++    if (seq === coordinatorState.auditSeq) showAlert("dashboard-alert", error.message, "error");
++  }
++}
++
++function renderCoordinatorDenied(user) {
++  app.innerHTML = `
++    <main id="main" class="shell">
++      ${navHtml(user)}
++      <section class="card stack">
++        <h1>协调员换班看板</h1>
++        <div id="dashboard-alert" class="alert error" role="alert" aria-live="assertive">仅协调员可以访问协调员看板，请使用协调员账号登录。</div>
++      </section>
++    </main>`;
++  bindLogout();
+ }
+ 
+ async function boot() {
+@@ -118,18 +665,18 @@ async function boot() {
+       return;
+     }
+     if (window.location.pathname === "/coordinator") {
+-      renderCoordinatorShell(user);
++      if (user.role !== "coordinator") renderCoordinatorDenied(user);
++      else await renderCoordinator(user);
+       return;
+     }
+-    const data = await api("/api/shifts/mine");
+-    renderVolunteer(user, data.shifts);
++    await renderVolunteer(user);
+   } catch (error) {
+     if (error.status === 401) {
+       if (window.location.pathname !== "/login") window.location.href = "/login";
+       else renderLogin();
+       return;
+     }
+-    app.innerHTML = '<main id="main" class="shell"><div class="alert error" role="alert">加载失败，请刷新重试。</div></main>';
++    app.innerHTML = '<main id="main" class="shell"><div class="alert error" role="alert">加载失败，请刷新页面后重试。</div></main>';
+   }
+ }
+ 
+diff --git a/public/index.html b/public/index.html
+index 8cb921f..0f31efb 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -3,7 +3,7 @@
+ <head>
+   <meta charset="utf-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+-  <title>TideTurn 海岸艺术节 · 志愿者排班</title>
++  <title>TideTurn 海岸艺术节 · 志愿者排班与换班</title>
+   <link rel="stylesheet" href="/styles.css">
+ </head>
+ <body>
+diff --git a/public/styles.css b/public/styles.css
+index c0c5771..089c14e 100644
+--- a/public/styles.css
++++ b/public/styles.css
+@@ -14,42 +14,52 @@
+   font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+ }
+ * { box-sizing: border-box; }
+-html, body { margin: 0; padding: 0; }
++html, body { margin: 0; padding: 0; max-width: 100%; }
+ body { background: linear-gradient(160deg, #e9f5f3 0%, #f8f3e8 100%); color: var(--ink); min-height: 100vh; line-height: 1.55; }
+-h1, h2, h3 { line-height: 1.25; margin: 0 0 0.5rem; }
++h1, h2, h3 { line-height: 1.25; margin: 0 0 0.5rem; overflow-wrap: anywhere; }
++h1 { font-size: clamp(1.45rem, 4vw, 2rem); }
++h2 { font-size: clamp(1.15rem, 3vw, 1.4rem); }
++h3 { font-size: 1.05rem; }
++p { margin: 0.25rem 0 0.5rem; }
+ .skip-link { position: absolute; left: 0.75rem; top: -3rem; background: var(--ink); color: #fff; padding: 0.5rem 0.75rem; z-index: 5; border-radius: 0.35rem; }
+ .skip-link:focus { top: 0.75rem; }
+-.shell { width: min(1120px, 100%); margin: 0 auto; padding: 1rem; }
++.shell { width: min(1120px, 100%); margin: 0 auto; padding: 1rem; min-width: 0; }
+ .narrow { width: min(520px, 100%); padding-top: 8vh; }
+-.card { background: var(--foam); border: 1px solid var(--line); border-radius: 0.9rem; padding: 1.1rem; margin-bottom: 1rem; box-shadow: 0 8px 24px rgba(22, 50, 58, 0.06); }
++.card { background: var(--foam); border: 1px solid var(--line); border-radius: 0.9rem; padding: 1.1rem; margin-bottom: 1rem; box-shadow: 0 8px 24px rgba(22, 50, 58, 0.06); min-width: 0; }
+ .stack { display: grid; gap: 0.8rem; }
+ .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+ .field { display: grid; gap: 0.25rem; min-width: 0; flex: 1 1 9rem; }
+ label { font-weight: 600; font-size: 0.92rem; }
+-input, select, button { font: inherit; }
++input, select, button { font: inherit; max-width: 100%; }
+ input, select { width: 100%; padding: 0.55rem 0.6rem; border: 1px solid #7b9a9e; border-radius: 0.45rem; background: #fff; color: var(--ink); }
+ button { padding: 0.55rem 0.9rem; border: 1px solid var(--sea-dark); border-radius: 0.45rem; background: var(--sea); color: #fff; cursor: pointer; font-weight: 600; }
+ button.secondary { background: #fff; color: var(--sea-dark); }
+ button.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
++button:disabled { opacity: 0.55; cursor: wait; }
+ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #e59a1f; outline-offset: 2px; }
+ .muted { color: var(--muted); }
+-.alert { padding: 0.6rem 0.75rem; border-radius: 0.45rem; border: 1px solid var(--line); background: var(--sand); }
++.meta { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
++.alert { padding: 0.6rem 0.75rem; border-radius: 0.45rem; border: 1px solid var(--line); background: var(--sand); overflow-wrap: anywhere; }
+ .alert.error { color: var(--danger); background: var(--danger-bg); border-color: #deb0b5; }
+ .alert.ok { color: var(--ok); background: var(--ok-bg); border-color: #a9d4bb; }
+-.hidden { display: none !important; }
+ .nav { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+-.nav-links { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
++.nav-links { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; min-width: 0; }
+ .nav a { color: var(--sea-dark); font-weight: 600; }
+-.meta { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+-.badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--sand); border: 1px solid var(--line); font-size: 0.82rem; }
+-.list { display: grid; gap: 0.7rem; }
+-.item { border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.75rem; background: #fff; overflow-wrap: anywhere; }
++.badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--sand); border: 1px solid var(--line); font-size: 0.82rem; white-space: normal; }
++.list { display: grid; gap: 0.7rem; min-width: 0; }
++.item { border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.75rem; background: #fff; overflow-wrap: anywhere; min-width: 0; }
+ .item h3 { margin-bottom: 0.25rem; }
+ .inline { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
++.application { border-top: 1px dashed var(--line); margin-top: 0.6rem; padding-top: 0.6rem; }
++.pager { margin-top: 0.7rem; }
++.pager button { min-width: 5rem; }
++.hidden { display: none !important; }
++.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+ @media (max-width: 480px) {
+   .shell { padding: 0.7rem; }
+   .card { padding: 0.8rem; border-radius: 0.65rem; }
+   .field { flex-basis: 100%; }
+   button { width: 100%; }
+-  .inline button { width: auto; }
++  .inline button, .pager button, .nav button { width: auto; }
++  .nav { align-items: flex-start; }
+ }
+diff --git a/src/app.js b/src/app.js
+index 435ffd5..49deba1 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
+ import { config } from "./config.js";
+ import { attachUser } from "./auth.js";
+ import { authRouter } from "./routes/auth.js";
+-import { legacyRouter, pageRouter } from "./routes/legacy.js";
++import { legacyRouter } from "./routes/legacy.js";
++import { swapsRouter } from "./routes/swaps.js";
+ import { errorHandler, notFoundHandler } from "./errors.js";
+ 
+ const __dirname = path.dirname(fileURLToPath(import.meta.url));
+@@ -18,7 +19,7 @@ export function createApp() {
+   app.use(attachUser);
+   app.use(authRouter);
+   app.use(legacyRouter);
+-  app.use(pageRouter);
++  app.use(swapsRouter);
+   app.get(["/", "/login", "/volunteer", "/coordinator"], (req, res) => {
+     res.sendFile(path.join(publicDir, "index.html"));
+   });
+diff --git a/src/db.js b/src/db.js
+index 4839499..74c0c62 100644
+--- a/src/db.js
++++ b/src/db.js
+@@ -34,6 +34,21 @@ export async function ensureIndexes() {
+   await db.collection("shifts").createIndex({ roleId: 1, startAt: 1 });
+   await db.collection("accreditations").createIndex({ memberId: 1, code: 1 }, { unique: true });
+   await db.collection("checkins").createIndex({ memberId: 1, shiftId: 1, verifiedAt: -1 });
++  await db.collection("swapPostings").createIndex(
++    { shiftId: 1 },
++    { unique: true, partialFilterExpression: { status: "open" }, name: "uniq_open_swap_per_shift" }
++  );
++  await db.collection("swapPostings").createIndex({ status: 1, createdAt: -1, _id: 1 });
++  await db.collection("swapPostings").createIndex({ ownerId: 1, createdAt: -1, _id: 1 });
++  await db.collection("swapApplications").createIndex(
++    { swapId: 1, applicantId: 1 },
++    { unique: true, partialFilterExpression: { status: "pending" }, name: "uniq_pending_application_per_member" }
++  );
++  await db.collection("swapApplications").createIndex({ applicantId: 1, createdAt: -1, _id: 1 });
++  await db.collection("swapApplications").createIndex({ swapId: 1, status: 1, createdAt: 1, _id: 1 });
++  await db.collection("swapAudit").createIndex({ swapId: 1, at: -1, _id: 1 });
++  await db.collection("swapAudit").createIndex({ at: -1, _id: 1 });
++  await db.collection("idempotency").createIndex({ createdAt: 1 });
+ }
+ 
+ export async function closeDb() {
+diff --git a/src/domain/swaps.js b/src/domain/swaps.js
+new file mode 100644
+index 0000000..f10bd52
+--- /dev/null
++++ b/src/domain/swaps.js
+@@ -0,0 +1,788 @@
++import crypto from "node:crypto";
++import { getDb, getClient } from "../db.js";
++import { HttpError } from "../errors.js";
++import { iso, optionalString, parseDateFilter, parseId, parsePagination } from "./common.js";
++
++const TEN_HOURS_MS = 10 * 60 * 60 * 1000;
++const TWENTY_HOURS_MS = 20 * 60 * 60 * 1000;
++const DAY_MS = 24 * 60 * 60 * 1000;
++const SWAP_STATUSES = new Set(["open", "filled", "cancelled"]);
++const APPLICATION_STATUSES = new Set(["pending", "approved", "rejected", "withdrawn", "closed"]);
++const TX_OPTIONS = {
++  readConcern: { level: "snapshot" },
++  writeConcern: { w: "majority" },
++  readPreference: "primary"
++};
++
++const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
++const db = () => getDb();
++const col = (name) => db().collection(name);
++
++function normalizeValue(value) {
++  if (value instanceof Date) return value.toISOString();
++  if (Array.isArray(value)) return value.map(normalizeValue);
++  if (value && typeof value === "object") {
++    const out = {};
++    for (const key of Object.keys(value).sort()) {
++      if (value[key] !== undefined) out[key] = normalizeValue(value[key]);
++    }
++    return out;
++  }
++  return value;
++}
++
++function requestFingerprint(actorId, operation, resourceKey, body) {
++  const payload = normalizeValue({ actorId, operation, resourceKey, body: body ?? {} });
++  return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
++}
++
++function idempotencyRecordId(actorId, operation, key) {
++  return crypto.createHash("sha256").update(actorId + "|" + operation + "|" + key).digest("hex");
++}
++
++function normalizeIdempotencyKey(rawKey) {
++  if (rawKey === undefined || rawKey === null) return null;
++  if (typeof rawKey !== "string") throw new HttpError(400, "VALIDATION_ERROR", "Idempotency-Key 必须是字符串");
++  const key = rawKey.trim();
++  if (key.length < 1 || key.length > 100) throw new HttpError(400, "VALIDATION_ERROR", "Idempotency-Key 长度必须在 1-100 之间");
++  return key;
++}
++
++function statusFilter(value, allowed, defaultValue) {
++  if (value === undefined || value === "") return defaultValue;
++  if (value === "all") return null;
++  if (!allowed.has(value)) throw new HttpError(400, "VALIDATION_ERROR", "status 取值不合法");
++  return value;
++}
++
++function buildShiftFilter(query) {
++  const filter = {};
++  if (query.role !== undefined && query.role !== "") filter.roleId = parseId(query.role, "role");
++  const dateRange = parseDateFilter(query.date, "date");
++  if (dateRange) filter.startAt = { $gte: dateRange.start, $lt: dateRange.end };
++  return filter;
++}
++
++async function matchingShiftIds(shiftFilter) {
++  if (Object.keys(shiftFilter).length === 0) return null;
++  const shifts = await col("shifts").find(shiftFilter).project({ _id: 1 }).toArray();
++  return shifts.map((shift) => shift._id);
++}
++
++function serializePosting(posting) {
++  return {
++    id: posting._id,
++    shiftId: posting.shiftId,
++    ownerId: posting.ownerId,
++    scheduleVersion: posting.scheduleVersion,
++    status: posting.status,
++    createdAt: iso(posting.createdAt),
++    updatedAt: iso(posting.updatedAt)
++  };
++}
++
++function serializeApplication(application) {
++  return {
++    id: application._id,
++    swapId: application.swapId,
++    shiftId: application.shiftId,
++    applicantId: application.applicantId,
++    note: application.note ?? "",
++    status: application.status,
++    createdAt: iso(application.createdAt),
++    updatedAt: iso(application.updatedAt),
++    decisionNote: application.decisionNote ?? "",
++    decidedAt: application.decidedAt ? iso(application.decidedAt) : null,
++    decidedBy: application.decidedBy ?? null
++  };
++}
++
++function serializeAudit(audit) {
++  return {
++    id: audit._id,
++    action: audit.action,
++    swapId: audit.swapId,
++    shiftId: audit.shiftId,
++    applicationId: audit.applicationId,
++    actorId: audit.actorId,
++    at: iso(audit.at),
++    fromMemberId: audit.fromMemberId,
++    toMemberId: audit.toMemberId
++  };
++}
++
++function decorateShift(shift, roleMap) {
++  if (!shift) return null;
++  return {
++    id: shift._id,
++    title: shift.title,
++    roleId: shift.roleId,
++    roleName: roleMap.get(shift.roleId)?.name ?? null,
++    startAt: iso(shift.startAt),
++    endAt: iso(shift.endAt),
++    assignedMemberId: shift.assignedMemberId ?? null,
++    scheduleVersion: shift.scheduleVersion
++  };
++}
++
++function memberNameMap(members) {
++  const map = new Map();
++  for (const member of members) map.set(member._id, member.displayName);
++  return map;
++}
++
++function roleMapFrom(roles) {
++  const map = new Map();
++  for (const role of roles) map.set(role._id, role);
++  return map;
++}
++
++function applicationFingerprintBody(body) {
++  return { note: optionalString(body?.note, "note", 200) ?? "" };
++}
++
++function decisionFingerprintBody(body) {
++  return { decisionNote: optionalString(body?.decisionNote, "decisionNote", 200) ?? "" };
++}
++
++async function readIdempotencyRecord(id, session) {
++  if (!id) return null;
++  return col("idempotency").findOne({ _id: id }, session ? { session } : undefined);
++}
++
++function replayRecord(record, fingerprint) {
++  if (record.fingerprint !== fingerprint) {
++    throw new HttpError(409, "IDEMPOTENCY_CONFLICT", "同一 Idempotency-Key 已用于不同内容的请求");
++  }
++  return { status: record.responseStatus, body: record.responseBody, replayed: true };
++}
++
++async function executeIdempotent({ actorId, operation, key, resourceKey, body, execute }) {
++  const normalizedKey = normalizeIdempotencyKey(key);
++  const session = getClient().startSession();
++  try {
++    if (!normalizedKey) {
++      return await session.withTransaction(async () => execute(session), TX_OPTIONS);
++    }
++    const fingerprint = requestFingerprint(actorId, operation, resourceKey, body);
++    const recordId = idempotencyRecordId(actorId, operation, normalizedKey);
++    const before = await col("idempotency").findOne({ _id: recordId });
++    if (before) return replayRecord(before, fingerprint);
++    try {
++      return await session.withTransaction(async () => {
++        const inside = await readIdempotencyRecord(recordId, session);
++        if (inside) return replayRecord(inside, fingerprint);
++        const outcome = await execute(session);
++        await col("idempotency").insertOne(
++          {
++            _id: recordId,
++            actorId,
++            operation,
++            key: normalizedKey,
++            fingerprint,
++            responseStatus: outcome.status,
++            responseBody: outcome.body,
++            createdAt: new Date()
++          },
++          { session }
++        );
++        return { status: outcome.status, body: outcome.body, replayed: false };
++      }, TX_OPTIONS);
++    } catch (error) {
++      if (error && error.code === 11000) {
++        for (let attempt = 0; attempt < 20; attempt += 1) {
++          const record = await col("idempotency").findOne({ _id: recordId });
++          if (record) return replayRecord(record, fingerprint);
++          await sleep(25);
++        }
++        throw new HttpError(409, "CONCURRENT_CONFLICT", "同一操作正在处理中，请稍后重试");
++      }
++      throw error;
++    }
++  } finally {
++    await session.endSession();
++  }
++}
++
++async function assertApplicantEligible(session, applicantId, shift) {
++  const applicant = await col("members").findOne({ _id: applicantId }, { session });
++  if (!applicant) throw new HttpError(409, "ELIGIBILITY_FAILED", "申请人账号不存在");
++  const role = await col("roles").findOne({ _id: shift.roleId }, { session });
++  if (!role) throw new HttpError(409, "ELIGIBILITY_FAILED", "班次岗位不存在");
++  const accreditations = await col("accreditations").find({ memberId: applicantId }, { session }).toArray();
++  const accreditationByCode = new Map(accreditations.map((item) => [item.code, item]));
++  const missing = [];
++  const expired = [];
++  for (const code of role.requiredQualifications ?? []) {
++    const accreditation = accreditationByCode.get(code);
++    if (!accreditation) missing.push(code);
++    else if (accreditation.validUntil.getTime() < shift.endAt.getTime()) expired.push(code);
++  }
++  if (missing.length > 0) {
++    throw new HttpError(409, "QUALIFICATIONS_MISSING", "申请人缺少岗位要求的资质", { missing });
++  }
++  if (expired.length > 0) {
++    throw new HttpError(409, "QUALIFICATIONS_EXPIRED", "申请人的资质在班次结束前已失效", { expired });
++  }
++  const otherShifts = await col("shifts")
++    .find({ assignedMemberId: applicantId, _id: { $ne: shift._id } }, { session })
++    .toArray();
++  const targetStart = shift.startAt.getTime();
++  const targetEnd = shift.endAt.getTime();
++  let overlap = false;
++  let restTooShort = false;
++  for (const other of otherShifts) {
++    const otherStart = other.startAt.getTime();
++    const otherEnd = other.endAt.getTime();
++    if (otherStart < targetEnd && targetStart < otherEnd) {
++      overlap = true;
++      break;
++    }
++    if (otherEnd <= targetStart && targetStart - otherEnd < TEN_HOURS_MS) restTooShort = true;
++    if (otherStart >= targetEnd && otherStart - targetEnd < TEN_HOURS_MS) restTooShort = true;
++  }
++  if (overlap) throw new HttpError(409, "SHIFT_OVERLAP", "申请人与该班次时间重叠");
++  if (restTooShort) throw new HttpError(409, "REST_INSUFFICIENT", "班次前后需要至少连续 10 小时休息");
++  const totalMs = targetEnd - targetStart + otherShifts.reduce((sum, item) => sum + (item.endAt.getTime() - item.startAt.getTime()), 0);
++  if (totalMs > TWENTY_HOURS_MS) {
++    throw new HttpError(409, "HOURS_EXCEEDED", "加入该班次后全节累计排班将超过 20 小时");
++  }
++  return { applicant, role, otherShifts };
++}
++
++async function enrichApplications(applications, session) {
++  const memberIds = new Set();
++  for (const application of applications) {
++    memberIds.add(application.applicantId);
++    if (application.decidedBy) memberIds.add(application.decidedBy);
++  }
++  const members = memberIds.size > 0
++    ? await col("members").find({ _id: { $in: [...memberIds] } }, session ? { session } : undefined).toArray()
++    : [];
++  const names = memberNameMap(members);
++  return applications.map((application) => ({
++    ...serializeApplication(application),
++    applicantDisplayName: names.get(application.applicantId) ?? null,
++    decidedByDisplayName: application.decidedBy ? names.get(application.decidedBy) ?? null : null
++  }));
++}
++
++export async function listOpenSwaps(req, query) {
++  const { page, limit, skip } = parsePagination(query);
++  const status = statusFilter(query.status, SWAP_STATUSES, "open");
++  const shiftIds = await matchingShiftIds(buildShiftFilter(query));
++  const filter = {};
++  if (status) filter.status = status;
++  if (shiftIds) filter.shiftId = { $in: shiftIds };
++  const [total, postings] = await Promise.all([
++    col("swapPostings").countDocuments(filter),
++    col("swapPostings").find(filter).sort({ createdAt: -1, _id: 1 }).skip(skip).limit(limit).toArray()
++  ]);
++  const shiftIdList = postings.map((item) => item.shiftId);
++  const ownerIds = [...new Set(postings.map((item) => item.ownerId))];
++  const [shifts, owners] = await Promise.all([
++    shiftIdList.length ? col("shifts").find({ _id: { $in: shiftIdList } }).toArray() : [],
++    ownerIds.length ? col("members").find({ _id: { $in: ownerIds } }).toArray() : []
++  ]);
++  const roleIds = [...new Set(shifts.map((item) => item.roleId))];
++  const roles = roleIds.length ? await col("roles").find({ _id: { $in: roleIds } }).toArray() : [];
++  const shiftMap = new Map(shifts.map((item) => [item._id, item]));
++  const ownerMap = memberNameMap(owners);
++  const rolesMap = roleMapFrom(roles);
++  const items = postings.map((posting) => ({
++    ...serializePosting(posting),
++    ownerDisplayName: ownerMap.get(posting.ownerId) ?? null,
++    shift: decorateShift(shiftMap.get(posting.shiftId), rolesMap)
++  }));
++  return { ok: true, items, page, limit, total, hasMore: skip + items.length < total };
++}
++
++export async function listMySwaps(req, query) {
++  const { page, limit, skip } = parsePagination(query);
++  const status = statusFilter(query.status, SWAP_STATUSES, null);
++  const shiftIds = await matchingShiftIds(buildShiftFilter(query));
++  const filter = { ownerId: req.user._id };
++  if (status) filter.status = status;
++  if (shiftIds) filter.shiftId = { $in: shiftIds };
++  const [total, postings] = await Promise.all([
++    col("swapPostings").countDocuments(filter),
++    col("swapPostings").find(filter).sort({ createdAt: -1, _id: 1 }).skip(skip).limit(limit).toArray()
++  ]);
++  const postingIds = postings.map((item) => item._id);
++  const shiftIdList = postings.map((item) => item.shiftId);
++  const [shifts, applications] = await Promise.all([
++    shiftIdList.length ? col("shifts").find({ _id: { $in: shiftIdList } }).toArray() : [],
++    postingIds.length ? col("swapApplications").find({ swapId: { $in: postingIds } }).sort({ createdAt: 1, _id: 1 }).toArray() : []
++  ]);
++  const roleIds = [...new Set(shifts.map((item) => item.roleId))];
++  const roles = roleIds.length ? await col("roles").find({ _id: { $in: roleIds } }).toArray() : [];
++  const shiftMap = new Map(shifts.map((item) => [item._id, item]));
++  const rolesMap = roleMapFrom(roles);
++  const enrichedApplications = await enrichApplications(applications, null);
++  const appsBySwap = new Map();
++  for (const application of enrichedApplications) {
++    if (!appsBySwap.has(application.swapId)) appsBySwap.set(application.swapId, []);
++    appsBySwap.get(application.swapId).push(application);
++  }
++  const items = postings.map((posting) => ({
++    ...serializePosting(posting),
++    ownerDisplayName: req.user.displayName,
++    shift: decorateShift(shiftMap.get(posting.shiftId), rolesMap),
++    applications: appsBySwap.get(posting._id) ?? []
++  }));
++  return { ok: true, items, page, limit, total, hasMore: skip + items.length < total };
++}
++
++export async function listMyApplications(req, query) {
++  const { page, limit, skip } = parsePagination(query);
++  const status = statusFilter(query.status, APPLICATION_STATUSES, null);
++  const shiftIds = await matchingShiftIds(buildShiftFilter(query));
++  const filter = { applicantId: req.user._id };
++  if (status) filter.status = status;
++  if (shiftIds) filter.shiftId = { $in: shiftIds };
++  const [total, applications] = await Promise.all([
++    col("swapApplications").countDocuments(filter),
++    col("swapApplications").find(filter).sort({ createdAt: -1, _id: 1 }).skip(skip).limit(limit).toArray()
++  ]);
++  const swapIds = [...new Set(applications.map((item) => item.swapId))];
++  const shiftIdList = [...new Set(applications.map((item) => item.shiftId))];
++  const [swaps, shifts] = await Promise.all([
++    swapIds.length ? col("swapPostings").find({ _id: { $in: swapIds } }).toArray() : [],
++    shiftIdList.length ? col("shifts").find({ _id: { $in: shiftIdList } }).toArray() : []
++  ]);
++  const ownerIds = [...new Set(swaps.map((item) => item.ownerId))];
++  const owners = ownerIds.length ? await col("members").find({ _id: { $in: ownerIds } }).toArray() : [];
++  const roleIds = [...new Set(shifts.map((item) => item.roleId))];
++  const roles = roleIds.length ? await col("roles").find({ _id: { $in: roleIds } }).toArray() : [];
++  const swapMap = new Map(swaps.map((item) => [item._id, item]));
++  const shiftMap = new Map(shifts.map((item) => [item._id, item]));
++  const roleMap = roleMapFrom(roles);
++  const ownerMap = memberNameMap(owners);
++  const items = applications
++    .filter((application) => swapMap.has(application.swapId))
++    .map((application) => {
++      const swap = swapMap.get(application.swapId);
++      return {
++        ...serializeApplication(application),
++        applicantDisplayName: req.user.displayName,
++        swap: {
++          ...serializePosting(swap),
++          ownerDisplayName: ownerMap.get(swap.ownerId) ?? null
++        },
++        shift: decorateShift(shiftMap.get(application.shiftId), roleMap)
++      };
++    });
++  return { ok: true, items, page, limit, total, hasMore: skip + items.length < total };
++}
++
++export async function createSwap(req, body, rawKey) {
++  const shiftId = parseId(body?.shiftId, "shiftId");
++  const result = await executeIdempotent({
++    actorId: req.user._id,
++    operation: "swap.create",
++    key: rawKey,
++    resourceKey: "",
++    body: { shiftId },
++    execute: async (session) => {
++      const shift = await col("shifts").findOne({ _id: shiftId }, { session });
++      if (!shift) throw new HttpError(404, "NOT_FOUND", "班次不存在");
++      if (shift.assignedMemberId !== req.user._id) throw new HttpError(403, "NOT_SHIFT_OWNER", "只能为自己名下的班次发布换班");
++      if (shift.startAt.getTime() <= Date.now()) throw new HttpError(409, "SHIFT_NOT_FUTURE", "只能为尚未开始的班次发布换班");
++      const openExisting = await col("swapPostings").findOne({ shiftId, status: "open" }, { session });
++      if (openExisting) throw new HttpError(409, "SWAP_ALREADY_OPEN", "该班次已经有一条开放换班");
++      const now = new Date();
++      const posting = {
++        _id: "swp_" + crypto.randomUUID(),
++        shiftId,
++        ownerId: req.user._id,
++        scheduleVersion: shift.scheduleVersion,
++        status: "open",
++        revision: 1,
++        createdAt: now,
++        updatedAt: now
++      };
++      try {
++        await col("swapPostings").insertOne(posting, { session });
++      } catch (error) {
++        if (error && error.code === 11000) throw new HttpError(409, "SWAP_ALREADY_OPEN", "该班次已经有一条开放换班");
++        throw error;
++      }
++      const role = await col("roles").findOne({ _id: shift.roleId }, { session });
++      const rolesMap = new Map(role ? [[role._id, role]] : []);
++      return {
++        status: 201,
++        body: {
++          ok: true,
++          swap: {
++            ...serializePosting(posting),
++            ownerDisplayName: req.user.displayName,
++            shift: decorateShift(shift, rolesMap),
++            applications: []
++          }
++        }
++      };
++    }
++  });
++  return result;
++}
++
++export async function getSwap(req, queryParams) {
++  const swapId = parseId(queryParams.swapId, "swapId");
++  const posting = await col("swapPostings").findOne({ _id: swapId });
++  if (!posting) throw new HttpError(404, "NOT_FOUND", "换班发布不存在");
++  const shift = await col("shifts").findOne({ _id: posting.shiftId });
++  const owner = await col("members").findOne({ _id: posting.ownerId });
++  const role = shift ? await col("roles").findOne({ _id: shift.roleId }) : null;
++  const rolesMap = roleMapFrom(role ? [role] : []);
++  const canSeeAll = req.user.role === "coordinator" || posting.ownerId === req.user._id;
++  const appFilter = canSeeAll
++    ? { swapId }
++    : { swapId, applicantId: req.user._id };
++  const applications = await col("swapApplications").find(appFilter).sort({ createdAt: 1, _id: 1 }).toArray();
++  return {
++    ok: true,
++    swap: {
++      ...serializePosting(posting),
++      ownerDisplayName: owner?.displayName ?? null,
++      shift: decorateShift(shift, rolesMap),
++      applications: await enrichApplications(applications, null)
++    }
++  };
++}
++
++export async function cancelSwap(req, params, rawKey) {
++  const swapId = parseId(params.swapId, "swapId");
++  return executeIdempotent({
++    actorId: req.user._id,
++    operation: "swap.cancel",
++    key: rawKey,
++    resourceKey: swapId,
++    body: {},
++    execute: async (session) => {
++      const posting = await col("swapPostings").findOne({ _id: swapId }, { session });
++      if (!posting) throw new HttpError(404, "NOT_FOUND", "换班发布不存在");
++      if (posting.ownerId !== req.user._id) throw new HttpError(403, "NOT_POSTING_OWNER", "只能取消自己发布的换班");
++      if (posting.status !== "open") throw new HttpError(409, "POSTING_NOT_OPEN", "该换班发布已经结束");
++      const now = new Date();
++      const updated = await col("swapPostings").findOneAndUpdate(
++        { _id: swapId, status: "open", revision: posting.revision },
++        { $set: { status: "cancelled", updatedAt: now }, $inc: { revision: 1 } },
++        { session, returnDocument: "after" }
++      );
++      if (!updated) throw new HttpError(409, "CONCURRENT_CONFLICT", "换班状态刚刚发生变化，请重试");
++      await col("swapApplications").updateMany(
++        { swapId, status: "pending" },
++        { $set: { status: "closed", updatedAt: now, decidedAt: now, decidedBy: req.user._id } },
++        { session }
++      );
++      return { status: 200, body: { ok: true, swap: serializePosting(updated) } };
++    }
++  });
++}
++
++export async function applyToSwap(req, params, body, rawKey) {
++  const swapId = parseId(params.swapId, "swapId");
++  const note = optionalString(body?.note, "note", 200) ?? "";
++  return executeIdempotent({
++    actorId: req.user._id,
++    operation: "application.create",
++    key: rawKey,
++    resourceKey: swapId,
++    body: applicationFingerprintBody(body),
++    execute: async (session) => {
++      const posting = await col("swapPostings").findOne({ _id: swapId }, { session });
++      if (!posting) throw new HttpError(404, "NOT_FOUND", "换班发布不存在");
++      if (posting.ownerId === req.user._id) throw new HttpError(409, "OWN_SHIFT", "不能申请自己的换班");
++      if (posting.status !== "open") throw new HttpError(409, "POSTING_NOT_OPEN", "该换班发布已经结束");
++      const shift = await col("shifts").findOne({ _id: posting.shiftId }, { session });
++      if (!shift) throw new HttpError(404, "NOT_FOUND", "班次不存在");
++      if (posting.scheduleVersion !== shift.scheduleVersion) {
++        throw new HttpError(409, "STALE_SCHEDULE", "班次排班版本已经变化，请重新发布换班");
++      }
++      const pendingExisting = await col("swapApplications").findOne(
++        { swapId, applicantId: req.user._id, status: "pending" },
++        { session }
++      );
++      if (pendingExisting) throw new HttpError(409, "ALREADY_APPLIED", "你已经有一条待处理申请");
++      await assertApplicantEligible(session, req.user._id, shift);
++      const now = new Date();
++      const application = {
++        _id: "app_" + crypto.randomUUID(),
++        swapId,
++        shiftId: shift._id,
++        applicantId: req.user._id,
++        note,
++        status: "pending",
++        createdAt: now,
++        updatedAt: now
++      };
++      try {
++        await col("swapApplications").insertOne(application, { session });
++      } catch (error) {
++        if (error && error.code === 11000) throw new HttpError(409, "ALREADY_APPLIED", "你已经有一条待处理申请");
++        throw error;
++      }
++      const touched = await col("swapPostings").updateOne(
++        { _id: swapId, status: "open", revision: posting.revision },
++        { $set: { updatedAt: now }, $inc: { revision: 1 } },
++        { session }
++      );
++      if (touched.modifiedCount !== 1) throw new HttpError(409, "CONCURRENT_CONFLICT", "换班状态刚刚发生变化，请重试");
++      return {
++        status: 201,
++        body: {
++          ok: true,
++          application: { ...serializeApplication(application), applicantDisplayName: req.user.displayName }
++        }
++      };
++    }
++  });
++}
++
++export async function withdrawApplication(req, params, rawKey) {
++  const swapId = parseId(params.swapId, "swapId");
++  const appId = parseId(params.appId, "appId");
++  return executeIdempotent({
++    actorId: req.user._id,
++    operation: "application.withdraw",
++    key: rawKey,
++    resourceKey: swapId + "/" + appId,
++    body: {},
++    execute: async (session) => {
++      const application = await col("swapApplications").findOne({ _id: appId }, { session });
++      if (!application || application.swapId !== swapId) throw new HttpError(404, "NOT_FOUND", "申请不存在");
++      if (application.applicantId !== req.user._id) throw new HttpError(403, "NOT_APPLICATION_OWNER", "只能撤回自己的申请");
++      if (application.status !== "pending") throw new HttpError(409, "APPLICATION_NOT_PENDING", "该申请已经不是待处理状态");
++      const posting = await col("swapPostings").findOne({ _id: swapId }, { session });
++      if (!posting) throw new HttpError(404, "NOT_FOUND", "换班发布不存在");
++      const now = new Date();
++      const updated = await col("swapApplications").findOneAndUpdate(
++        { _id: appId, status: "pending" },
++        { $set: { status: "withdrawn", updatedAt: now } },
++        { session, returnDocument: "after" }
++      );
++      if (!updated) throw new HttpError(409, "APPLICATION_NOT_PENDING", "该申请已经不是待处理状态");
++      await col("swapPostings").updateOne({ _id: swapId }, { $set: { updatedAt: now }, $inc: { revision: 1 } }, { session });
++      return {
++        status: 200,
++        body: { ok: true, application: { ...serializeApplication(updated), applicantDisplayName: req.user.displayName } }
++      };
++    }
++  });
++}
++
++export async function rejectApplication(req, params, body, rawKey) {
++  const swapId = parseId(params.swapId, "swapId");
++  const appId = parseId(params.appId, "appId");
++  const decisionNote = optionalString(body?.decisionNote, "decisionNote", 200) ?? "";
++  return executeIdempotent({
++    actorId: req.user._id,
++    operation: "application.reject",
++    key: rawKey,
++    resourceKey: swapId + "/" + appId,
++    body: decisionFingerprintBody(body),
++    execute: async (session) => {
++      const application = await col("swapApplications").findOne({ _id: appId }, { session });
++      if (!application || application.swapId !== swapId) throw new HttpError(404, "NOT_FOUND", "申请不存在");
++      if (application.status !== "pending") throw new HttpError(409, "APPLICATION_NOT_PENDING", "该申请已经不是待处理状态");
++      const posting = await col("swapPostings").findOne({ _id: swapId }, { session });
++      if (!posting) throw new HttpError(404, "NOT_FOUND", "换班发布不存在");
++      if (posting.status !== "open") throw new HttpError(409, "POSTING_NOT_OPEN", "该换班发布已经结束");
++      const now = new Date();
++      const updatedApplication = await col("swapApplications").findOneAndUpdate(
++        { _id: appId, status: "pending" },
++        {
++          $set: {
++            status: "rejected",
++            decisionNote,
++            decidedAt: now,
++            decidedBy: req.user._id,
++            updatedAt: now
++          }
++        },
++        { session, returnDocument: "after" }
++      );
++      if (!updatedApplication) throw new HttpError(409, "APPLICATION_NOT_PENDING", "该申请已经不是待处理状态");
++      const updatedPosting = await col("swapPostings").findOneAndUpdate(
++        { _id: swapId, status: "open", revision: posting.revision },
++        { $set: { updatedAt: now }, $inc: { revision: 1 } },
++        { session, returnDocument: "after" }
++      );
++      if (!updatedPosting) throw new HttpError(409, "CONCURRENT_CONFLICT", "换班状态刚刚发生变化，请重试");
++      return {
++        status: 200,
++        body: {
++          ok: true,
++          swap: serializePosting(updatedPosting),
++          application: { ...serializeApplication(updatedApplication), applicantDisplayName: null }
++        }
++      };
++    }
++  });
++}
++
++export async function approveApplication(req, params, body, rawKey) {
++  const swapId = parseId(params.swapId, "swapId");
++  const appId = parseId(params.appId, "appId");
++  const decisionNote = optionalString(body?.decisionNote, "decisionNote", 200) ?? "";
++  return executeIdempotent({
++    actorId: req.user._id,
++    operation: "application.approve",
++    key: rawKey,
++    resourceKey: swapId + "/" + appId,
++    body: decisionFingerprintBody(body),
++    execute: async (session) => {
++      const application = await col("swapApplications").findOne({ _id: appId }, { session });
++      if (!application || application.swapId !== swapId) throw new HttpError(404, "NOT_FOUND", "申请不存在");
++      if (application.status !== "pending") throw new HttpError(409, "APPLICATION_NOT_PENDING", "该申请已经不是待处理状态");
++      const posting = await col("swapPostings").findOne({ _id: swapId }, { session });
++      if (!posting) throw new HttpError(404, "NOT_FOUND", "换班发布不存在");
++      if (posting.status !== "open") throw new HttpError(409, "POSTING_NOT_OPEN", "该换班发布已经结束");
++      if (posting.ownerId === application.applicantId) throw new HttpError(409, "OWN_SHIFT", "不能把班次批给发布者本人");
++      const shift = await col("shifts").findOne({ _id: posting.shiftId }, { session });
++      if (!shift) throw new HttpError(404, "NOT_FOUND", "班次不存在");
++      if (posting.scheduleVersion !== shift.scheduleVersion) {
++        throw new HttpError(409, "STALE_SCHEDULE", "班次排班版本已经变化，请重新发布换班");
++      }
++      await assertApplicantEligible(session, application.applicantId, shift);
++      const now = new Date();
++      const updatedShift = await col("shifts").findOneAndUpdate(
++        { _id: shift._id, scheduleVersion: posting.scheduleVersion },
++        { $set: { assignedMemberId: application.applicantId, updatedAt: now } },
++        { session, returnDocument: "after" }
++      );
++      if (!updatedShift) throw new HttpError(409, "STALE_SCHEDULE", "班次排班版本已经变化，请重新发布换班");
++      const updatedPosting = await col("swapPostings").findOneAndUpdate(
++        { _id: swapId, status: "open", revision: posting.revision },
++        { $set: { status: "filled", updatedAt: now }, $inc: { revision: 1 } },
++        { session, returnDocument: "after" }
++      );
++      if (!updatedPosting) throw new HttpError(409, "CONCURRENT_CONFLICT", "换班状态刚刚发生变化，请重试");
++      const otherPending = await col("swapApplications")
++        .find({ swapId, status: "pending", _id: { $ne: appId } }, { session })
++        .project({ _id: 1 })
++        .toArray();
++      const closedApplicationIds = otherPending.map((item) => item._id);
++      if (closedApplicationIds.length > 0) {
++        await col("swapApplications").updateMany(
++          { _id: { $in: closedApplicationIds }, status: "pending" },
++          { $set: { status: "closed", updatedAt: now, decidedAt: now, decidedBy: req.user._id } },
++          { session }
++        );
++      }
++      const updatedApplication = await col("swapApplications").findOneAndUpdate(
++        { _id: appId, status: "pending" },
++        {
++          $set: {
++            status: "approved",
++            decisionNote,
++            decidedAt: now,
++            decidedBy: req.user._id,
++            updatedAt: now
++          }
++        },
++        { session, returnDocument: "after" }
++      );
++      if (!updatedApplication) throw new HttpError(409, "APPLICATION_NOT_PENDING", "该申请已经不是待处理状态");
++      const serialized = await col("members").updateOne(
++        { _id: application.applicantId },
++        { $inc: { scheduleRevision: 1 } },
++        { session }
++      );
++      if (serialized.matchedCount !== 1) throw new HttpError(409, "ELIGIBILITY_FAILED", "申请人账号不存在");
++      const audit = {
++        _id: "aud_" + crypto.randomUUID(),
++        action: "approved",
++        swapId,
++        shiftId: shift._id,
++        applicationId: appId,
++        actorId: req.user._id,
++        at: now,
++        fromMemberId: shift.assignedMemberId,
++        toMemberId: application.applicantId
++      };
++      await col("swapAudit").insertOne(audit, { session });
++      return {
++        status: 200,
++        body: {
++          ok: true,
++          swap: serializePosting(updatedPosting),
++          application: { ...serializeApplication(updatedApplication), applicantDisplayName: null },
++          audit: serializeAudit(audit),
++          closedApplicationIds
++        }
++      };
++    }
++  });
++}
++
++export async function getDashboard(req, query) {
++  const { page, limit, skip } = parsePagination(query);
++  const status = statusFilter(query.status, SWAP_STATUSES, null);
++  const shiftIds = await matchingShiftIds(buildShiftFilter(query));
++  const filter = {};
++  if (status) filter.status = status;
++  if (shiftIds) filter.shiftId = { $in: shiftIds };
++  const [total, postings] = await Promise.all([
++    col("swapPostings").countDocuments(filter),
++    col("swapPostings").find(filter).sort({ createdAt: -1, _id: 1 }).skip(skip).limit(limit).toArray()
++  ]);
++  const postingIds = postings.map((item) => item._id);
++  const shiftIdList = postings.map((item) => item.shiftId);
++  const [shifts, applications] = await Promise.all([
++    shiftIdList.length ? col("shifts").find({ _id: { $in: shiftIdList } }).toArray() : [],
++    postingIds.length ? col("swapApplications").find({ swapId: { $in: postingIds } }).sort({ createdAt: 1, _id: 1 }).toArray() : []
++  ]);
++  const roleIds = [...new Set(shifts.map((item) => item.roleId))];
++  const roles = roleIds.length ? await col("roles").find({ _id: { $in: roleIds } }).toArray() : [];
++  const memberIds = new Set(postings.map((item) => item.ownerId));
++  for (const application of applications) {
++    memberIds.add(application.applicantId);
++    if (application.decidedBy) memberIds.add(application.decidedBy);
++  }
++  const members = memberIds.size > 0 ? await col("members").find({ _id: { $in: [...memberIds] } }).toArray() : [];
++  const names = memberNameMap(members);
++  const roleMap = roleMapFrom(roles);
++  const shiftMap = new Map(shifts.map((item) => [item._id, item]));
++  const appsBySwap = new Map();
++  for (const application of applications) {
++    if (!appsBySwap.has(application.swapId)) appsBySwap.set(application.swapId, []);
++    appsBySwap.get(application.swapId).push({
++      ...serializeApplication(application),
++      applicantDisplayName: names.get(application.applicantId) ?? null,
++      decidedByDisplayName: application.decidedBy ? names.get(application.decidedBy) ?? null : null
++    });
++  }
++  const items = postings.map((posting) => ({
++    ...serializePosting(posting),
++    ownerDisplayName: names.get(posting.ownerId) ?? null,
++    shift: decorateShift(shiftMap.get(posting.shiftId), roleMap),
++    applications: appsBySwap.get(posting._id) ?? []
++  }));
++  return { ok: true, items, page, limit, total, hasMore: skip + items.length < total };
++}
++
++export async function listAudit(req, query) {
++  const { page, limit, skip } = parsePagination(query);
++  const filter = {};
++  if (query.swapId !== undefined && query.swapId !== "") filter.swapId = parseId(query.swapId, "swapId");
++  const [total, records] = await Promise.all([
++    col("swapAudit").countDocuments(filter),
++    col("swapAudit").find(filter).sort({ at: -1, _id: 1 }).skip(skip).limit(limit).toArray()
++  ]);
++  const memberIds = new Set();
++  for (const item of records) {
++    memberIds.add(item.actorId);
++    memberIds.add(item.fromMemberId);
++    memberIds.add(item.toMemberId);
++  }
++  const members = memberIds.size > 0 ? await col("members").find({ _id: { $in: [...memberIds] } }).toArray() : [];
++  const names = memberNameMap(members);
++  const items = records.map((item) => ({
++    ...serializeAudit(item),
++    actorDisplayName: names.get(item.actorId) ?? null,
++    fromDisplayName: names.get(item.fromMemberId) ?? null,
++    toDisplayName: names.get(item.toMemberId) ?? null
++  }));
++  return { ok: true, items, page, limit, total, hasMore: skip + items.length < total };
++}
+\ No newline at end of file
+diff --git a/src/routes/swaps.js b/src/routes/swaps.js
+new file mode 100644
+index 0000000..e038ee0
+--- /dev/null
++++ b/src/routes/swaps.js
+@@ -0,0 +1,75 @@
++import { Router } from "express";
++import { asyncRoute } from "../errors.js";
++import { requireAuth, requireCoordinator } from "../auth.js";
++import {
++  listOpenSwaps,
++  listMySwaps,
++  listMyApplications,
++  createSwap,
++  getSwap,
++  cancelSwap,
++  applyToSwap,
++  withdrawApplication,
++  approveApplication,
++  rejectApplication,
++  getDashboard,
++  listAudit
++} from "../domain/swaps.js";
++
++export const swapsRouter = Router();
++
++const idempotencyKey = (req) => req.get("Idempotency-Key");
++
++swapsRouter.get("/api/swaps", requireAuth, asyncRoute(async (req, res) => {
++  res.json(await listOpenSwaps(req, req.query));
++}));
++
++swapsRouter.get("/api/swaps/mine", requireAuth, asyncRoute(async (req, res) => {
++  res.json(await listMySwaps(req, req.query));
++}));
++
++swapsRouter.post("/api/swaps", requireAuth, asyncRoute(async (req, res) => {
++  const result = await createSwap(req, req.body ?? {}, idempotencyKey(req));
++  res.status(result.status).json(result.body);
++}));
++
++swapsRouter.get("/api/applications/mine", requireAuth, asyncRoute(async (req, res) => {
++  res.json(await listMyApplications(req, req.query));
++}));
++
++swapsRouter.get("/api/swaps/:swapId", requireAuth, asyncRoute(async (req, res) => {
++  res.json(await getSwap(req, req.params));
++}));
++
++swapsRouter.post("/api/swaps/:swapId/cancel", requireAuth, asyncRoute(async (req, res) => {
++  const result = await cancelSwap(req, req.params, idempotencyKey(req));
++  res.status(result.status).json(result.body);
++}));
++
++swapsRouter.post("/api/swaps/:swapId/applications", requireAuth, asyncRoute(async (req, res) => {
++  const result = await applyToSwap(req, req.params, req.body ?? {}, idempotencyKey(req));
++  res.status(result.status).json(result.body);
++}));
++
++swapsRouter.post("/api/swaps/:swapId/applications/:appId/withdraw", requireAuth, asyncRoute(async (req, res) => {
++  const result = await withdrawApplication(req, req.params, idempotencyKey(req));
++  res.status(result.status).json(result.body);
++}));
++
++swapsRouter.post("/api/swaps/:swapId/applications/:appId/approve", requireCoordinator, asyncRoute(async (req, res) => {
++  const result = await approveApplication(req, req.params, req.body ?? {}, idempotencyKey(req));
++  res.status(result.status).json(result.body);
++}));
++
++swapsRouter.post("/api/swaps/:swapId/applications/:appId/reject", requireCoordinator, asyncRoute(async (req, res) => {
++  const result = await rejectApplication(req, req.params, req.body ?? {}, idempotencyKey(req));
++  res.status(result.status).json(result.body);
++}));
++
++swapsRouter.get("/api/curator/dashboard", requireCoordinator, asyncRoute(async (req, res) => {
++  res.json(await getDashboard(req, req.query));
++}));
++
++swapsRouter.get("/api/curator/audit", requireCoordinator, asyncRoute(async (req, res) => {
++  res.json(await listAudit(req, req.query));
++}));

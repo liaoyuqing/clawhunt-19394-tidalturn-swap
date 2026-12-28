@@ -1,0 +1,195 @@
+﻿#1 [internal] load local bake definitions
+#1 reading from stdin 1.25kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 205B 0.0s done
+#2 DONE 0.1s
+
+#3 [internal] load metadata for mcr.microsoft.com/playwright:v1.65.1-noble
+#3 DONE 0.1s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 108B 0.0s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 425B done
+#5 DONE 0.0s
+
+#6 [1/5] FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+#6 resolve mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 0.1s done
+#6 DONE 0.2s
+
+#7 [4/5] RUN npm ci --no-audit --no-fund
+#7 CACHED
+
+#8 [2/5] WORKDIR /verifier
+#8 CACHED
+
+#9 [3/5] COPY package*.json ./
+#9 CACHED
+
+#10 [5/5] COPY . .
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers 0.0s done
+#11 exporting manifest sha256:6bff20aa29e6dea867dbf5ba51523f951dfeafa1b95f704ab2ad507b7ce48b51
+#11 exporting manifest sha256:6bff20aa29e6dea867dbf5ba51523f951dfeafa1b95f704ab2ad507b7ce48b51 0.1s done
+#11 exporting config sha256:e1eeecfd01056a278525ca7c15ce7a067bff96d1aba6e2bbbab998d5f6866fb6 0.1s done
+#11 exporting attestation manifest sha256:f52cbc96a47435df4e140dca2451dd5dc809a47f0242658a366ee113e5daba50
+#11 exporting attestation manifest sha256:f52cbc96a47435df4e140dca2451dd5dc809a47f0242658a366ee113e5daba50 0.2s done
+#11 exporting manifest list sha256:16858e3e7ef8a918f0f93fe0bf98b62498ca03525601ddde984e60791d7db290
+#11 exporting manifest list sha256:16858e3e7ef8a918f0f93fe0bf98b62498ca03525601ddde984e60791d7db290 0.1s done
+#11 naming to docker.io/library/ttv_mutant-m5-missing-idempo_d3653e-verifier:latest
+#11 naming to docker.io/library/ttv_mutant-m5-missing-idempo_d3653e-verifier:latest 0.0s done
+#11 unpacking to docker.io/library/ttv_mutant-m5-missing-idempo_d3653e-verifier:latest 0.0s done
+#11 DONE 1.6s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.0s
+[verifier] SCOPE=all TEST_LABEL=mutant-m5-missing-idempotency files=tests/regression.test.mjs,tests/api.test.mjs,tests/ui.test.mjs
+✔ API-01 发布权限与唯一开放: 未登录 401；非本人被拒且不落库；本人发布 201 并保存版本；重复发布 409 SWAP_ALREADY_OPEN (1161.842863ms)
+✔ API-02 仅未来班次: 已开始或已结束的班次不能发布，未开始班次可以发布 (3724.496842ms)
+✔ API-03 取消发布: 非发布者 403 NOT_POSTING_OWNER；取消后 pending 变 closed、班次归属与 scheduleVersion 不变；取消后可重新发布 (854.842272ms)
+✔ API-04 撤回申请: 未登录 401、非申请人 403 NOT_APPLICATION_OWNER、非待处理 409；撤回不改归属或发布状态、不写审计 (886.559119ms)
+✔ API-05 申请权限与状态: 未登录 401；本人班 409 OWN_SHIFT；非开放换班不可申请；不存在的换班 404 (1139.948574ms)
+✔ API-06 岗位多资质: 缺少任一 requiredQualification 返回 409 QUALIFICATIONS_MISSING 且不落库；补齐后成功 (670.154852ms)
+✔ API-07 资质有效期边界: validUntil 恰好等于班次结束时刻通过；少 1 分钟 409 QUALIFICATIONS_EXPIRED (870.538106ms)
+✔ API-08 休息边界: 前班后班恰好 10 小时通过；少 1 分钟 409 REST_INSUFFICIENT (1430.262865ms)
+✔ API-09 半开区间重叠: 严格重叠 409 SHIFT_OVERLAP；紧邻不算重叠但休息不足 409 REST_INSUFFICIENT (2058.514254ms)
+✔ API-10 累计 20 小时边界: 恰好 20 小时申请通过并可批准；20 小时零 1 分钟 409 HOURS_EXCEEDED (1386.594634ms)
+✔ API-11 申请不占工时与审批重查: 两个各自合规的申请都受理；先批一个后另一个 409 HOURS_EXCEEDED 且无半更新 (1212.553007ms)
+✖ API-12 通过审批: 改归属、swap filled、其他 pending 变 closed、审计字段齐全；重复通过 409 APPLICATION_NOT_PENDING 且不重复审计；filled 不可再取消/申请 (1296.95417ms)
+✔ API-13 拒绝申请: 志愿者 403 FORBIDDEN、未登录 401；拒绝后 swap 仍 open、归属与版本不变、无审计；非待处理不可再通过 (1493.671823ms)
+✔ API-14 审计只追加: 拒绝/撤回/取消/失败审批不新增，一次成功通过恰好新增一条；不存在新增或删除审计的写接口 (2603.907247ms)
+✔ API-15 排班版本: PATCH 班次后 apply 与 approve 均返回 409 STALE_SCHEDULE 且不改状态 (1195.833353ms)
+✖ API-16 幂等重放: 发布/申请/撤回/通过/拒绝/取消同键同内容返回同一资源、不重复写入、不重复审计 (947.843118ms)
+✖ API-17 幂等冲突(发布/申请/通过): 同主体同操作同键但内容或资源不同 409 IDEMPOTENCY_CONFLICT，且不产生副作用 (705.043329ms)
+✖ API-18 幂等冲突(取消/撤回/拒绝): 同键不同资源 409 IDEMPOTENCY_CONFLICT，且不改变第二个目标 (992.058222ms)
+✔ API-19 幂等键作用域: 跨操作复用同一键互不冲突；不同主体复用同一键也互不冲突 (1274.962909ms)
+✔ API-20 浏览筛选与分页: 默认只列 open；role/date/status 过滤；稳定排序、分页 total/hasMore 与非法参数 (3321.15204ms)
+✔ API-21 我的换班/我的申请/详情可见性: 仅本人数据；发布者与协调员可见全部申请，其他成员只可见自己的申请 (2040.444176ms)
+✔ API-22 协调员看板: 志愿者 403、未登录 401；含全部换班与申请；role/date/status 过滤、稳定分页、审计过滤与字段 (1999.580091ms)
+✔ API-23 查询次数上界: 12 条看板 <= 10、12 条审计 <= 8、12 条浏览 <= 10、12 条我的申请 <= 10 次应用读操作 (5339.361651ms)
+ℹ dashboard 12 items (limit=50): 8 app read operation(s), 8 profile entries in window
+ℹ audit 12 items (limit=12): 4 app read operation(s), 4 profile entries in window
+ℹ browse 12 items (limit=50): 7 app read operation(s), 7 profile entries in window
+ℹ applications/mine 12 items (limit=50): 7 app read operation(s), 7 profile entries in window
+✔ API-24 并发双批同一换班: 两位协调员同时通过两个申请只成功一个；失败方 409 且最终状态一致、仅一条审计 (2101.897865ms)
+✔ API-25 并发批准同一申请人的两个换班: 各自合规但合并超 20 小时，只成功一个；失败方 409 且无半更新 (2434.155499ms)
+✔ 旧功能-健康检查: /api/health 报告数据库可用 (126.883994ms)
+✔ 旧功能-登录会话: 错误密码 401；登录后 me 返回本人；退出清除 Cookie (233.50006ms)
+✔ 旧功能-个人日程: /api/shifts/mine 只返回分配给自己的班次 (99.689904ms)
+✔ 旧功能-权限: 志愿者不能调用协调员接口；未登录 401 (196.675695ms)
+✔ 旧功能-协调员维护: 创建岗位/成员/班次，PATCH 班次后 scheduleVersion 递增 (368.141129ms)
+✔ 旧功能-入场核验: 无资质拒绝、过期拒绝、已排班且资质有效通过、未排班拒绝 (587.187057ms)
+✔ 旧功能-入场核验权限: 志愿者调用核验接口 403，未登录 401 (106.65225ms)
+✔ UI-01 登录失败反馈: 错误密码显示 #login-alert（role=alert、aria-live）并给出原因；1280/390 无横向滚动 (1363.805321ms)
+✔ UI-02 键盘登录与退出: Tab 可达表单，Enter 提交登录并跳转；键盘退出后会话失效 (1062.18999ms)
+✔ UI-03 志愿者键盘发布换班: Enter 提交后 #my-postings 出现 open 发布并回读一致；1280/390 无横向滚动 (2379.211994ms)
+✔ UI-04 志愿者键盘申请: 成功申请进入 pending；不合约申请 409 时保留申请说明并显示 role=alert 原因；刷新后回读一致 (2679.41708ms)
+✔ UI-05 志愿者键盘撤回与取消: 撤回待处理申请、取消自己的开放发布；刷新后状态与接口一致 (2750.760113ms)
+✔ UI-06 协调员看板: 键盘分页/筛选/通过/拒绝与审计显示；刷新后回读一致；1280 无横向滚动 (6664.988999ms)
+✖ UI-07 协调员审批冲突: 页面打开后申请被 API 通过，审核备注保留并显示 role=alert；390 无横向滚动；刷新回读实际 filled/approved (8194.37087ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 34
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 72231.070497
+
+✖ failing tests:
+
+test at tests/api.test.mjs:358:1
+✖ API-12 通过审批: 改归属、swap filled、其他 pending 变 closed、审计字段齐全；重复通过 409 APPLICATION_NOT_PENDING 且不重复审计；filled 不可再取消/申请 (1296.95417ms)
+  AssertionError [ERR_ASSERTION]: re-approve an approved application without idempotency key: expected status 409 but got 200: {"ok":true,"swap":{"id":"swp_791215f9-1624-40d8-974e-7f34d06a6b40","shiftId":"shf_95a338d3-6222-420c-81b0-fb7d9968b84b","ownerId":"mem_5677f38c-95bc-4b51-8658-36c298e0f4b6","scheduleVersion":1,"status":"filled","createdAt":"2026-12-28T17:26:58.551Z","updatedAt":"2026-12-28T17:26:58.770Z"},"application":{"id":"app_742aa1ff-0c65-41b9-8ef0-68e83ed08d2d","swapId":"swp_791215f9-1624-40d8-974e-7f34d06a6b40","shiftId":"shf_95a338d3-6222-420c-81b0-fb7d9968b84b","applicantId":"mem_4837b913-44fb-4c80-8c35
+      at expectError (file:///verifier/tests/helpers.mjs:101:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:421:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:563:1
+✖ API-16 幂等重放: 发布/申请/撤回/通过/拒绝/取消同键同内容返回同一资源、不重复写入、不重复审计 (947.843118ms)
+  AssertionError [ERR_ASSERTION]: publish replay: expected status 200/201 but got 409: {"ok":false,"error":"SWAP_ALREADY_OPEN","message":"该班次已经有一条开放换班"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:576:15)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:652:1
+✖ API-17 幂等冲突(发布/申请/通过): 同主体同操作同键但内容或资源不同 409 IDEMPOTENCY_CONFLICT，且不产生副作用 (705.043329ms)
+  AssertionError [ERR_ASSERTION]: publish a different shift with the same key: expected status 409 but got 201: {"ok":true,"swap":{"id":"swp_c1ab83cc-adda-4b41-bd7e-80468fb37c93","shiftId":"shf_26a5fcd0-e13f-4d2a-b7d7-04c195219da5","ownerId":"mem_4c366927-a562-4940-8156-1118e1f793bd","scheduleVersion":1,"status":"open","createdAt":"2026-12-28T17:27:05.905Z","updatedAt":"2026-12-28T17:27:05.905Z","ownerDisplayName":"验收成员 vol_5f95b5d6_33","shift":{"id":"shf_26a5fcd0-e13f-4d2a-b7d7-04c195219da5","title":"验收班次 s_5f95b5d6_36","roleId":"role_5f95b5d6_32","roleName":"验收岗位 role_5f95b5d6_32","startAt":"2027-01-08T
+      at expectError (file:///verifier/tests/helpers.mjs:101:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:662:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:690:1
+✖ API-18 幂等冲突(取消/撤回/拒绝): 同键不同资源 409 IDEMPOTENCY_CONFLICT，且不改变第二个目标 (992.058222ms)
+  AssertionError [ERR_ASSERTION]: cancel a different swap with the same key: expected status 409 but got 200: {"ok":true,"swap":{"id":"swp_3b5177aa-52f2-4dd7-8ea6-63f890406e39","shiftId":"shf_771f9d54-3fe2-4ee9-8de6-bbfc2f3c09ce","ownerId":"mem_d0ee1d85-ed62-4940-a898-c0ff4260ca2c","scheduleVersion":1,"status":"cancelled","createdAt":"2026-12-28T17:27:06.720Z","updatedAt":"2026-12-28T17:27:06.895Z"}}
+      at expectError (file:///verifier/tests/helpers.mjs:101:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:704:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/ui.test.mjs:425:1
+✖ UI-07 协调员审批冲突: 页面打开后申请被 API 通过，审核备注保留并显示 role=alert；390 无横向滚动；刷新回读实际 filled/approved (8194.37087ms)
+  locator.waitFor: Timeout 6000ms exceeded.
+  Call log:
+    - waiting for locator('#decision-note-app_8f7942f7-ff8f-4cc4-8e20-d8c2cf05b934') to be visible
+  
+      at TestContext.<anonymous> (/verifier/tests/ui.test.mjs:455:21) {
+    name: 'TimeoutError',
+    log: [ "  - waiting for locator('#decision-note-app_8f7942f7-ff8f-4cc4-8e20-d8c2cf05b934') to be visible" ]
+  }
+ Container ttv_mutant-m5-missing-idempo_d3653e-web-1 Running 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-1 Running 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-1 Waiting 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-1 Healthy 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-init-1 Starting 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-init-1 Started 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-init-1 Waiting 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-init-1 Exited 
+ Image ttv_mutant-m5-missing-idempo_d3653e-verifier Building 
+ Image ttv_mutant-m5-missing-idempo_d3653e-verifier Built 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-init-1 Waiting 
+ Container ttv_mutant-m5-missing-idempo_d3653e-web-1 Waiting 
+ Container ttv_mutant-m5-missing-idempo_d3653e-web-1 Healthy 
+ Container ttv_mutant-m5-missing-idempo_d3653e-mongo-init-1 Exited 
+ Container ttv_mutant-m5-missing-idempo_d3653e-verifier-run-acd3c06f8e07 Creating 
+ Container ttv_mutant-m5-missing-idempo_d3653e-verifier-run-acd3c06f8e07 Created 

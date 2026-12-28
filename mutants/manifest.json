@@ -1,0 +1,50 @@
+[
+  {
+    "id": "m1-no-transaction",
+    "name": "无事务/并发半更新",
+    "category": "事务与并发",
+    "patch": "mutants/m1-no-transaction.patch",
+    "expected": "verifier fails",
+    "applies_after": "reference/solution.patch"
+  },
+  {
+    "id": "m2-missing-rest-gap",
+    "name": "仅判重叠、漏 10 小时休息",
+    "category": "休息边界",
+    "patch": "mutants/m2-missing-rest-gap.patch",
+    "expected": "verifier fails",
+    "applies_after": "reference/solution.patch"
+  },
+  {
+    "id": "m3-skip-approval-hours",
+    "name": "申请时算工时、批准不复查 20 小时",
+    "category": "批准重查",
+    "patch": "mutants/m3-skip-approval-hours.patch",
+    "expected": "verifier fails",
+    "applies_after": "reference/solution.patch"
+  },
+  {
+    "id": "m4-ignore-qualification-expiry",
+    "name": "只查资质存在、忽略到期失效",
+    "category": "资质有效期",
+    "patch": "mutants/m4-ignore-qualification-expiry.patch",
+    "expected": "verifier fails",
+    "applies_after": "reference/solution.patch"
+  },
+  {
+    "id": "m5-missing-idempotency",
+    "name": "无幂等/重复批准重复写审计",
+    "category": "幂等与审计",
+    "patch": "mutants/m5-missing-idempotency.patch",
+    "expected": "verifier fails",
+    "applies_after": "reference/solution.patch"
+  },
+  {
+    "id": "m6-dashboard-ignores-role",
+    "name": "看板漏掉协调员权限校验",
+    "category": "权限隔离",
+    "patch": "mutants/m6-dashboard-ignores-role.patch",
+    "expected": "verifier fails",
+    "applies_after": "reference/solution.patch"
+  }
+]

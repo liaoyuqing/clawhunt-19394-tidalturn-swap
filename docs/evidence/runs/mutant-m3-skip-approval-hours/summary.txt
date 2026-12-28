@@ -1,0 +1,6 @@
+variant=mutant:m3-skip-approval-hours
+scope=all
+test_exit_code=1
+verify_seconds=91.87
+total_seconds=116.77
+expected=failure

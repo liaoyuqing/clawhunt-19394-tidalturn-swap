@@ -1,0 +1,31 @@
+diff --git a/src/domain/swaps.js b/src/domain/swaps.js
+index f10bd52..e84972b 100644
+--- a/src/domain/swaps.js
++++ b/src/domain/swaps.js
+@@ -204,7 +204,7 @@ async function executeIdempotent({ actorId, operation, key, resourceKey, body, e
+   }
+ }
+ 
+-async function assertApplicantEligible(session, applicantId, shift) {
++async function assertApplicantEligible(session, applicantId, shift, options = {}) {
+   const applicant = await col("members").findOne({ _id: applicantId }, { session });
+   if (!applicant) throw new HttpError(409, "ELIGIBILITY_FAILED", "申请人账号不存在");
+   const role = await col("roles").findOne({ _id: shift.roleId }, { session });
+@@ -244,7 +244,7 @@ async function assertApplicantEligible(session, applicantId, shift) {
+   if (overlap) throw new HttpError(409, "SHIFT_OVERLAP", "申请人与该班次时间重叠");
+   if (restTooShort) throw new HttpError(409, "REST_INSUFFICIENT", "班次前后需要至少连续 10 小时休息");
+   const totalMs = targetEnd - targetStart + otherShifts.reduce((sum, item) => sum + (item.endAt.getTime() - item.startAt.getTime()), 0);
+-  if (totalMs > TWENTY_HOURS_MS) {
++  if (!options.skipHours && totalMs > TWENTY_HOURS_MS) {
+     throw new HttpError(409, "HOURS_EXCEEDED", "加入该班次后全节累计排班将超过 20 小时");
+   }
+   return { applicant, role, otherShifts };
+@@ -644,7 +644,7 @@ export async function approveApplication(req, params, body, rawKey) {
+       if (posting.scheduleVersion !== shift.scheduleVersion) {
+         throw new HttpError(409, "STALE_SCHEDULE", "班次排班版本已经变化，请重新发布换班");
+       }
+-      await assertApplicantEligible(session, application.applicantId, shift);
++      await assertApplicantEligible(session, application.applicantId, shift, { skipHours: true });
+       const now = new Date();
+       const updatedShift = await col("shifts").findOneAndUpdate(
+         { _id: shift._id, scheduleVersion: posting.scheduleVersion },

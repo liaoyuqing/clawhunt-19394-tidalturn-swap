@@ -1,0 +1,67 @@
+name: tidalturn-verification
+services:
+  mongo:
+    image: mongo:7.0.50
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--quiet"]
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep -q 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  mongo-init:
+    image: mongo:7.0.50
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        mongosh --host mongo --quiet --eval 'try { rs.status().ok } catch (e) { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}).ok }' >/dev/null;
+        for i in $(seq 1 60); do
+          if mongosh --host mongo --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then exit 0; fi;
+          sleep 1;
+        done;
+        exit 1
+  web:
+    build:
+      context: ${APP_DIR:-./starter}
+    environment:
+      PORT: "3000"
+      MONGODB_URI: "mongodb://mongo:27017/tidalturn?replicaSet=rs0"
+      DB_NAME: tidalturn
+      SESSION_SECRET: "tidalturn-classroom-session-material"
+      SEED_ANCHOR_DATE: "${SEED_ANCHOR_DATE:-}"
+      NODE_ENV: production
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+    ports:
+      - "${TT_WEB_PORT:-0}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://web:3000/api/health | grep -q 'ok.:true'"]
+      interval: 2s
+      timeout: 4s
+      retries: 45
+      start_period: 5s
+  verifier:
+    profiles: ["verify"]
+    build:
+      context: ./verifier
+    environment:
+      BASE_URL: "http://web:3000"
+      MONGODB_URI: "mongodb://mongo:27017/tidalturn?replicaSet=rs0"
+      DB_NAME: tidalturn
+      SCOPE: "${VERIFY_SCOPE:-all}"
+      TEST_LABEL: "${TEST_LABEL:-run}"
+      SCREENSHOT_DIR: "/evidence/screenshots"
+      TZ: UTC
+    depends_on:
+      web:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+    volumes:
+      - "${EVIDENCE_DIR:-./evidence-output}:/evidence"

@@ -1,0 +1,618 @@
+﻿#1 [internal] load local bake definitions
+#1 reading from stdin 1.14kB 0.1s done
+#1 DONE 0.1s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 205B 0.1s done
+#2 DONE 0.2s
+
+#3 [internal] load metadata for mcr.microsoft.com/playwright:v1.65.1-noble
+#3 DONE 1.1s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 108B 0.0s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 425B 0.0s done
+#5 DONE 0.1s
+
+#6 [1/5] FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+#6 resolve mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+#6 resolve mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 0.2s done
+#6 DONE 0.2s
+
+#7 [3/5] COPY package*.json ./
+#7 CACHED
+
+#8 [4/5] RUN npm ci --no-audit --no-fund
+#8 CACHED
+
+#9 [2/5] WORKDIR /verifier
+#9 CACHED
+
+#10 [5/5] COPY . .
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers
+#11 exporting layers 0.0s done
+#11 exporting manifest sha256:8949fc454de93e4988526b559489cc6a40154cfeb10d4dcc3f6bd00d175ec1dc 0.1s done
+#11 exporting config sha256:3cab01cbab43a15ad1c2c99e6ba821a753268bc423b18fd244f7100581de07cd
+#11 exporting config sha256:3cab01cbab43a15ad1c2c99e6ba821a753268bc423b18fd244f7100581de07cd 0.1s done
+#11 exporting attestation manifest sha256:309bca3ffbf3ffa7430df17b82d71fb26dbd4823898115a91cde9ead1b94eda6
+#11 exporting attestation manifest sha256:309bca3ffbf3ffa7430df17b82d71fb26dbd4823898115a91cde9ead1b94eda6 0.1s done
+#11 exporting manifest list sha256:45d66cad5dd8a535716a223428a3f22811ceb4d13d37bdf5a8edf4a016ea5668 0.1s done
+#11 naming to docker.io/library/ttv_starter_7150b8-verifier:latest
+#11 naming to docker.io/library/ttv_starter_7150b8-verifier:latest 0.0s done
+#11 unpacking to docker.io/library/ttv_starter_7150b8-verifier:latest 0.0s done
+#11 DONE 0.8s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.1s
+[verifier] SCOPE=all TEST_LABEL=starter files=tests/regression.test.mjs,tests/api.test.mjs,tests/ui.test.mjs
+✖ API-01 发布权限与唯一开放: 未登录 401；非本人被拒且不落库；本人发布 201 并保存版本；重复发布 409 SWAP_ALREADY_OPEN (1155.848884ms)
+✖ API-02 仅未来班次: 已开始或已结束的班次不能发布，未开始班次可以发布 (3734.932457ms)
+✖ API-03 取消发布: 非发布者 403 NOT_POSTING_OWNER；取消后 pending 变 closed、班次归属与 scheduleVersion 不变；取消后可重新发布 (856.052202ms)
+✖ API-04 撤回申请: 未登录 401、非申请人 403 NOT_APPLICATION_OWNER、非待处理 409；撤回不改归属或发布状态、不写审计 (1085.178882ms)
+✖ API-05 申请权限与状态: 未登录 401；本人班 409 OWN_SHIFT；非开放换班不可申请；不存在的换班 404 (791.271647ms)
+✖ API-06 岗位多资质: 缺少任一 requiredQualification 返回 409 QUALIFICATIONS_MISSING 且不落库；补齐后成功 (663.118366ms)
+✖ API-07 资质有效期边界: validUntil 恰好等于班次结束时刻通过；少 1 分钟 409 QUALIFICATIONS_EXPIRED (386.215033ms)
+✖ API-08 休息边界: 前班后班恰好 10 小时通过；少 1 分钟 409 REST_INSUFFICIENT (451.887971ms)
+✖ API-09 半开区间重叠: 严格重叠 409 SHIFT_OVERLAP；紧邻不算重叠但休息不足 409 REST_INSUFFICIENT (480.896899ms)
+✖ API-10 累计 20 小时边界: 恰好 20 小时申请通过并可批准；20 小时零 1 分钟 409 HOURS_EXCEEDED (469.839374ms)
+✖ API-11 申请不占工时与审批重查: 两个各自合规的申请都受理；先批一个后另一个 409 HOURS_EXCEEDED 且无半更新 (911.152629ms)
+✖ API-12 通过审批: 改归属、swap filled、其他 pending 变 closed、审计字段齐全；重复通过 409 APPLICATION_NOT_PENDING 且不重复审计；filled 不可再取消/申请 (1024.285866ms)
+✖ API-13 拒绝申请: 志愿者 403 FORBIDDEN、未登录 401；拒绝后 swap 仍 open、归属与版本不变、无审计；非待处理不可再通过 (1187.143051ms)
+✖ API-14 审计只追加: 拒绝/撤回/取消/失败审批不新增，一次成功通过恰好新增一条；不存在新增或删除审计的写接口 (545.308253ms)
+✖ API-15 排班版本: PATCH 班次后 apply 与 approve 均返回 409 STALE_SCHEDULE 且不改状态 (1630.148619ms)
+✖ API-16 幂等重放: 发布/申请/撤回/通过/拒绝/取消同键同内容返回同一资源、不重复写入、不重复审计 (1779.16436ms)
+✖ API-17 幂等冲突(发布/申请/通过): 同主体同操作同键但内容或资源不同 409 IDEMPOTENCY_CONFLICT，且不产生副作用 (1093.127654ms)
+✖ API-18 幂等冲突(取消/撤回/拒绝): 同键不同资源 409 IDEMPOTENCY_CONFLICT，且不改变第二个目标 (1045.760943ms)
+✖ API-19 幂等键作用域: 跨操作复用同一键互不冲突；不同主体复用同一键也互不冲突 (892.129588ms)
+✖ API-20 浏览筛选与分页: 默认只列 open；role/date/status 过滤；稳定排序、分页 total/hasMore 与非法参数 (1015.288587ms)
+✖ API-21 我的换班/我的申请/详情可见性: 仅本人数据；发布者与协调员可见全部申请，其他成员只可见自己的申请 (1877.198093ms)
+✖ API-22 协调员看板: 志愿者 403、未登录 401；含全部换班与申请；role/date/status 过滤、稳定分页、审计过滤与字段 (1133.619545ms)
+✖ API-23 查询次数上界: 12 条看板 <= 10、12 条审计 <= 8、12 条浏览 <= 10、12 条我的申请 <= 10 次应用读操作 (698.152705ms)
+✖ API-24 并发双批同一换班: 两位协调员同时通过两个申请只成功一个；失败方 409 且最终状态一致、仅一条审计 (1534.715819ms)
+✖ API-25 并发批准同一申请人的两个换班: 各自合规但合并超 20 小时，只成功一个；失败方 409 且无半更新 (1511.369004ms)
+✔ 旧功能-健康检查: /api/health 报告数据库可用 (186.593931ms)
+✔ 旧功能-登录会话: 错误密码 401；登录后 me 返回本人；退出清除 Cookie (434.501954ms)
+✔ 旧功能-个人日程: /api/shifts/mine 只返回分配给自己的班次 (180.087562ms)
+✔ 旧功能-权限: 志愿者不能调用协调员接口；未登录 401 (419.56274ms)
+✔ 旧功能-协调员维护: 创建岗位/成员/班次，PATCH 班次后 scheduleVersion 递增 (713.040679ms)
+✔ 旧功能-入场核验: 无资质拒绝、过期拒绝、已排班且资质有效通过、未排班拒绝 (1235.994653ms)
+✔ 旧功能-入场核验权限: 志愿者调用核验接口 403，未登录 401 (177.980145ms)
+✔ UI-01 登录失败反馈: 错误密码显示 #login-alert（role=alert、aria-live）并给出原因；1280/390 无横向滚动 (2828.615019ms)
+✔ UI-02 键盘登录与退出: Tab 可达表单，Enter 提交登录并跳转；键盘退出后会话失效 (1497.562101ms)
+✖ UI-03 志愿者键盘发布换班: Enter 提交后 #my-postings 出现 open 发布并回读一致；1280/390 无横向滚动 (6825.728029ms)
+✖ UI-04 志愿者键盘申请: 成功申请进入 pending；不合约申请 409 时保留申请说明并显示 role=alert 原因；刷新后回读一致 (862.504892ms)
+✖ UI-05 志愿者键盘撤回与取消: 撤回待处理申请、取消自己的开放发布；刷新后状态与接口一致 (847.478233ms)
+✖ UI-06 协调员看板: 键盘分页/筛选/通过/拒绝与审计显示；刷新后回读一致；1280 无横向滚动 (1617.622138ms)
+✖ UI-07 协调员审批冲突: 页面打开后申请被 API 通过，审核备注保留并显示 role=alert；390 无横向滚动；刷新回读实际 filled/approved (775.149713ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 9
+ℹ fail 30
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 50026.265875
+
+✖ failing tests:
+
+test at tests/api.test.mjs:64:1
+✖ API-01 发布权限与唯一开放: 未登录 401；非本人被拒且不落库；本人发布 201 并保存版本；重复发布 409 SWAP_ALREADY_OPEN (1155.848884ms)
+  AssertionError [ERR_ASSERTION]: anonymous publish: expected status 401 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectError (file:///verifier/tests/helpers.mjs:101:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:72:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:105:1
+✖ API-02 仅未来班次: 已开始或已结束的班次不能发布，未开始班次可以发布 (3734.932457ms)
+  AssertionError [ERR_ASSERTION]: publish an already-started shift: expected status 400/409 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectError (file:///verifier/tests/helpers.mjs:101:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:116:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:127:1
+✖ API-03 取消发布: 非发布者 403 NOT_POSTING_OWNER；取消后 pending 变 closed、班次归属与 scheduleVersion 不变；取消后可重新发布 (856.052202ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:133:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:170:1
+✖ API-04 撤回申请: 未登录 401、非申请人 403 NOT_APPLICATION_OWNER、非待处理 409；撤回不改归属或发布状态、不写审计 (1085.178882ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:177:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:200:1
+✖ API-05 申请权限与状态: 未登录 401；本人班 409 OWN_SHIFT；非开放换班不可申请；不存在的换班 404 (791.271647ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:206:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:230:1
+✖ API-06 岗位多资质: 缺少任一 requiredQualification 返回 409 QUALIFICATIONS_MISSING 且不落库；补齐后成功 (663.118366ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:236:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:247:1
+✖ API-07 资质有效期边界: validUntil 恰好等于班次结束时刻通过；少 1 分钟 409 QUALIFICATIONS_EXPIRED (386.215033ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:253:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:268:1
+✖ API-08 休息边界: 前班后班恰好 10 小时通过；少 1 分钟 409 REST_INSUFFICIENT (451.887971ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:273:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:289:1
+✖ API-09 半开区间重叠: 严格重叠 409 SHIFT_OVERLAP；紧邻不算重叠但休息不足 409 REST_INSUFFICIENT (480.896899ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:294:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:310:1
+✖ API-10 累计 20 小时边界: 恰好 20 小时申请通过并可批准；20 小时零 1 分钟 409 HOURS_EXCEEDED (469.839374ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:315:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:328:1
+✖ API-11 申请不占工时与审批重查: 两个各自合规的申请都受理；先批一个后另一个 409 HOURS_EXCEEDED 且无半更新 (911.152629ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:335:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:358:1
+✖ API-12 通过审批: 改归属、swap filled、其他 pending 变 closed、审计字段齐全；重复通过 409 APPLICATION_NOT_PENDING 且不重复审计；filled 不可再取消/申请 (1024.285866ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:365:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:436:1
+✖ API-13 拒绝申请: 志愿者 403 FORBIDDEN、未登录 401；拒绝后 swap 仍 open、归属与版本不变、无审计；非待处理不可再通过 (1187.143051ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:443:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:480:1
+✖ API-14 审计只追加: 拒绝/撤回/取消/失败审批不新增，一次成功通过恰好新增一条；不存在新增或删除审计的写接口 (545.308253ms)
+  AssertionError [ERR_ASSERTION]: read audit total: expected status 200 but got 501: {"ok":false,"error":"NOT_IMPLEMENTED","message":"换班审计接口尚未实现"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at readAuditTotal (file:///verifier/tests/api.test.mjs:484:38)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:485:23)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:528:1
+✖ API-15 排班版本: PATCH 班次后 apply 与 approve 均返回 409 STALE_SCHEDULE 且不改状态 (1630.148619ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:536:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:563:1
+✖ API-16 幂等重放: 发布/申请/撤回/通过/拒绝/取消同键同内容返回同一资源、不重复写入、不重复审计 (1779.16436ms)
+  AssertionError [ERR_ASSERTION]: publish first: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:574:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:652:1
+✖ API-17 幂等冲突(发布/申请/通过): 同主体同操作同键但内容或资源不同 409 IDEMPOTENCY_CONFLICT，且不产生副作用 (1093.127654ms)
+  AssertionError [ERR_ASSERTION]: publish s1: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:660:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:690:1
+✖ API-18 幂等冲突(取消/撤回/拒绝): 同键不同资源 409 IDEMPOTENCY_CONFLICT，且不改变第二个目标 (1045.760943ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:698:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:725:1
+✖ API-19 幂等键作用域: 跨操作复用同一键互不冲突；不同主体复用同一键也互不冲突 (892.129588ms)
+  AssertionError [ERR_ASSERTION]: owner1 publish: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:733:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:747:1
+✖ API-20 浏览筛选与分页: 默认只列 open；role/date/status 过滤；稳定排序、分页 total/hasMore 与非法参数 (1015.288587ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:758:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:852:1
+✖ API-21 我的换班/我的申请/详情可见性: 仅本人数据；发布者与协调员可见全部申请，其他成员只可见自己的申请 (1877.198093ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:863:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:926:1
+✖ API-22 协调员看板: 志愿者 403、未登录 401；含全部换班与申请；role/date/status 过滤、稳定分页、审计过滤与字段 (1133.619545ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:939:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:1016:1
+✖ API-23 查询次数上界: 12 条看板 <= 10、12 条审计 <= 8、12 条浏览 <= 10、12 条我的申请 <= 10 次应用读操作 (698.152705ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:1029:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:1084:1
+✖ API-24 并发双批同一换班: 两位协调员同时通过两个申请只成功一个；失败方 409 且最终状态一致、仅一条审计 (1534.715819ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:1096:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/api.test.mjs:1131:1
+✖ API-25 并发批准同一申请人的两个换班: 各自合规但合并超 20 小时，只成功一个；失败方 409 且无半更新 (1511.369004ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/api.test.mjs:1144:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/ui.test.mjs:115:1
+✖ UI-03 志愿者键盘发布换班: Enter 提交后 #my-postings 出现 open 发布并回读一致；1280/390 无横向滚动 (6825.728029ms)
+  locator.waitFor: Timeout 6000ms exceeded.
+  Call log:
+    - waiting for locator('#publish-form') to be visible
+  
+      at TestContext.<anonymous> (/verifier/tests/ui.test.mjs:125:41) {
+    name: 'TimeoutError',
+    log: [ "  - waiting for locator('#publish-form') to be visible" ]
+  }
+
+test at tests/ui.test.mjs:156:1
+✖ UI-04 志愿者键盘申请: 成功申请进入 pending；不合约申请 409 时保留申请说明并显示 role=alert 原因；刷新后回读一致 (862.504892ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/ui.test.mjs:163:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/ui.test.mjs:256:1
+✖ UI-05 志愿者键盘撤回与取消: 撤回待处理申请、取消自己的开放发布；刷新后状态与接口一致 (847.478233ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///verifier/tests/ui.test.mjs:262:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/ui.test.mjs:303:1
+✖ UI-06 协调员看板: 键盘分页/筛选/通过/拒绝与审计显示；刷新后回读一致；1280 无横向滚动 (1617.622138ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async publishNewSwap (file:///verifier/tests/ui.test.mjs:59:16)
+      at async TestContext.<anonymous> (file:///verifier/tests/ui.test.mjs:315:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/ui.test.mjs:425:1
+✖ UI-07 协调员审批冲突: 页面打开后申请被 API 通过，审核备注保留并显示 role=alert；390 无横向滚动；刷新回读实际 filled/approved (775.149713ms)
+  AssertionError [ERR_ASSERTION]: publishSwap: expected status 201 but got 404: {"ok":false,"error":"NOT_FOUND","message":"未找到对应资源或路由"}
+      at expectOk (file:///verifier/tests/helpers.mjs:93:10)
+      at publishSwapOk (file:///verifier/tests/helpers.mjs:179:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async publishNewSwap (file:///verifier/tests/ui.test.mjs:59:16)
+      at async TestContext.<anonymous> (file:///verifier/tests/ui.test.mjs:431:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+ Container ttv_starter_7150b8-mongo-1 Running 
+ Container ttv_starter_7150b8-web-1 Running 
+ Container ttv_starter_7150b8-mongo-1 Waiting 
+ Container ttv_starter_7150b8-mongo-1 Healthy 
+ Container ttv_starter_7150b8-mongo-init-1 Starting 
+ Container ttv_starter_7150b8-mongo-init-1 Started 
+ Container ttv_starter_7150b8-mongo-init-1 Waiting 
+ Container ttv_starter_7150b8-mongo-init-1 Exited 
+ Image ttv_starter_7150b8-verifier Building 
+ Image ttv_starter_7150b8-verifier Built 
+ Container ttv_starter_7150b8-web-1 Waiting 
+ Container ttv_starter_7150b8-mongo-init-1 Waiting 
+ Container ttv_starter_7150b8-mongo-init-1 Exited 
+ Container ttv_starter_7150b8-web-1 Healthy 
+ Container ttv_starter_7150b8-verifier-run-5523043f7764 Creating 
+ Container ttv_starter_7150b8-verifier-run-5523043f7764 Created 

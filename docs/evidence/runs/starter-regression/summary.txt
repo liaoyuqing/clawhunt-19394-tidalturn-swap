@@ -1,0 +1,6 @@
+variant=starter
+scope=regression
+test_exit_code=0
+verify_seconds=18.00
+total_seconds=47.51
+expected=success

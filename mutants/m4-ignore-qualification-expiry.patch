@@ -1,0 +1,13 @@
+diff --git a/src/domain/swaps.js b/src/domain/swaps.js
+index f10bd52..1f65303 100644
+--- a/src/domain/swaps.js
++++ b/src/domain/swaps.js
+@@ -216,7 +216,7 @@ async function assertApplicantEligible(session, applicantId, shift) {
+   for (const code of role.requiredQualifications ?? []) {
+     const accreditation = accreditationByCode.get(code);
+     if (!accreditation) missing.push(code);
+-    else if (accreditation.validUntil.getTime() < shift.endAt.getTime()) expired.push(code);
++    // 缺陷变体：只看资质是否存在，不看 validUntil 是否覆盖班次结束时刻。
+   }
+   if (missing.length > 0) {
+     throw new HttpError(409, "QUALIFICATIONS_MISSING", "申请人缺少岗位要求的资质", { missing });

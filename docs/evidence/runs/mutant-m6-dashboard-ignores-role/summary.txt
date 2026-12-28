@@ -1,0 +1,6 @@
+variant=mutant:m6-dashboard-ignores-role
+scope=all
+test_exit_code=1
+verify_seconds=93.02
+total_seconds=121.05
+expected=failure

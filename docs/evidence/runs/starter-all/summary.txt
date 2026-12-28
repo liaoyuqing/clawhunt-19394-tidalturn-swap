@@ -1,0 +1,6 @@
+variant=starter
+scope=all
+test_exit_code=1
+verify_seconds=85.45
+total_seconds=114.52
+expected=failure

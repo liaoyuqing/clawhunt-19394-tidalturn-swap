@@ -1,0 +1,14 @@
+diff --git a/src/domain/swaps.js b/src/domain/swaps.js
+index f10bd52..db0320b 100644
+--- a/src/domain/swaps.js
++++ b/src/domain/swaps.js
+@@ -238,8 +238,7 @@ async function assertApplicantEligible(session, applicantId, shift) {
+       overlap = true;
+       break;
+     }
+-    if (otherEnd <= targetStart && targetStart - otherEnd < TEN_HOURS_MS) restTooShort = true;
+-    if (otherStart >= targetEnd && otherStart - targetEnd < TEN_HOURS_MS) restTooShort = true;
++    // 缺陷变体：只检查时间重叠，忽略班次前后 10 小时休息边界。
+   }
+   if (overlap) throw new HttpError(409, "SHIFT_OVERLAP", "申请人与该班次时间重叠");
+   if (restTooShort) throw new HttpError(409, "REST_INSUFFICIENT", "班次前后需要至少连续 10 小时休息");

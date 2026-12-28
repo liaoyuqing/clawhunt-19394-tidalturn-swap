@@ -1,0 +1,13 @@
+diff --git a/src/routes/swaps.js b/src/routes/swaps.js
+index e038ee0..73ac3d5 100644
+--- a/src/routes/swaps.js
++++ b/src/routes/swaps.js
+@@ -66,7 +66,7 @@ swapsRouter.post("/api/swaps/:swapId/applications/:appId/reject", requireCoordin
+   res.status(result.status).json(result.body);
+ }));
+ 
+-swapsRouter.get("/api/curator/dashboard", requireCoordinator, asyncRoute(async (req, res) => {
++swapsRouter.get("/api/curator/dashboard", requireAuth, asyncRoute(async (req, res) => {
+   res.json(await getDashboard(req, req.query));
+ }));
+ 

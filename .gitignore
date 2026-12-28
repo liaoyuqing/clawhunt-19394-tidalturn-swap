@@ -1,0 +1,6 @@
+.verify-work/
+verification-output/
+evidence-output/
+node_modules/
+starter/node_modules/
+verifier/node_modules/

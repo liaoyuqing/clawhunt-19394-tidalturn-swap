@@ -1,0 +1,6 @@
+variant=reference
+scope=all
+test_exit_code=0
+verify_seconds=74.30
+total_seconds=94.42
+expected=success

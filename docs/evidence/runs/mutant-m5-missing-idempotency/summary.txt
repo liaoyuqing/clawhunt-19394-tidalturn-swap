@@ -1,0 +1,6 @@
+variant=mutant:m5-missing-idempotency
+scope=all
+test_exit_code=1
+verify_seconds=90.36
+total_seconds=111.37
+expected=failure

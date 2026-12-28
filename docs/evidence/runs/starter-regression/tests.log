@@ -1,0 +1,81 @@
+﻿#1 [internal] load local bake definitions
+#1 reading from stdin 1.14kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 205B 0.0s done
+#2 DONE 0.1s
+
+#3 [internal] load metadata for mcr.microsoft.com/playwright:v1.65.1-noble
+#3 DONE 0.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 108B 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 425B 0.0s done
+#5 DONE 0.0s
+
+#6 [1/5] FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+#6 resolve mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+#6 resolve mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 0.1s done
+#6 DONE 0.1s
+
+#7 [4/5] RUN npm ci --no-audit --no-fund
+#7 CACHED
+
+#8 [2/5] WORKDIR /verifier
+#8 CACHED
+
+#9 [3/5] COPY package*.json ./
+#9 CACHED
+
+#10 [5/5] COPY . .
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers 0.0s done
+#11 exporting manifest sha256:1b0e812fae96a44e27342d8a1562c960d861b6bbab28dbb9847bf711c6df1691 0.1s done
+#11 exporting config sha256:3f3b3c853137744e71786a835503b7beeaeb69bb6d6700c4bacb56b6440e7544 0.1s done
+#11 exporting attestation manifest sha256:2ee75e99b8f7de3757fe1363108f797ad97c353dfdc67f4404dc7f3cf3b0e992 0.1s done
+#11 exporting manifest list sha256:4fd9cb2d3fbb1283165a560cbb141b05295de3b791c173d8bb49d0146d24acce
+#11 exporting manifest list sha256:4fd9cb2d3fbb1283165a560cbb141b05295de3b791c173d8bb49d0146d24acce 0.1s done
+#11 naming to docker.io/library/ttv_starter_188dec-verifier:latest 0.0s done
+#11 unpacking to docker.io/library/ttv_starter_188dec-verifier:latest
+#11 unpacking to docker.io/library/ttv_starter_188dec-verifier:latest 0.0s done
+#11 DONE 0.7s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.1s
+[verifier] SCOPE=regression TEST_LABEL=starter files=tests/regression.test.mjs
+✔ 旧功能-健康检查: /api/health 报告数据库可用 (243.969884ms)
+✔ 旧功能-登录会话: 错误密码 401；登录后 me 返回本人；退出清除 Cookie (447.219124ms)
+✔ 旧功能-个人日程: /api/shifts/mine 只返回分配给自己的班次 (178.853951ms)
+✔ 旧功能-权限: 志愿者不能调用协调员接口；未登录 401 (349.704059ms)
+✔ 旧功能-协调员维护: 创建岗位/成员/班次，PATCH 班次后 scheduleVersion 递增 (670.173755ms)
+✔ 旧功能-入场核验: 无资质拒绝、过期拒绝、已排班且资质有效通过、未排班拒绝 (707.811292ms)
+✔ 旧功能-入场核验权限: 志愿者调用核验接口 403，未登录 401 (129.22306ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 3005.313722
+ Container ttv_starter_188dec-mongo-1 Running 
+ Container ttv_starter_188dec-web-1 Running 
+ Container ttv_starter_188dec-mongo-1 Waiting 
+ Container ttv_starter_188dec-mongo-1 Healthy 
+ Container ttv_starter_188dec-mongo-init-1 Starting 
+ Container ttv_starter_188dec-mongo-init-1 Started 
+ Container ttv_starter_188dec-mongo-init-1 Waiting 
+ Container ttv_starter_188dec-mongo-init-1 Exited 
+ Image ttv_starter_188dec-verifier Building 
+ Image ttv_starter_188dec-verifier Built 
+ Container ttv_starter_188dec-web-1 Waiting 
+ Container ttv_starter_188dec-mongo-init-1 Waiting 
+ Container ttv_starter_188dec-web-1 Healthy 
+ Container ttv_starter_188dec-mongo-init-1 Exited 
+ Container ttv_starter_188dec-verifier-run-dded661b18ee Creating 
+ Container ttv_starter_188dec-verifier-run-dded661b18ee Created 

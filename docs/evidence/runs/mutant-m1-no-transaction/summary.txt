@@ -1,0 +1,6 @@
+variant=mutant:m1-no-transaction
+scope=all
+test_exit_code=1
+verify_seconds=73.30
+total_seconds=99.16
+expected=failure

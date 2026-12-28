@@ -1,0 +1,6 @@
+variant=mutant:m4-ignore-qualification-expiry
+scope=all
+test_exit_code=1
+verify_seconds=109.55
+total_seconds=145.48
+expected=failure

@@ -1,0 +1,2 @@
+web-1  | {"seed":"completed","digest":"605a7380e64584ceabb355277dd920c3bb57c4b1725974f2e660fd722288985a","summary":{"members":8,"coordinators":2,"volunteers":6,"roles":5,"shifts":5,"scheduledHours":20,"accreditations":21,"festivalStart":"2027-01-27T00:00:00.000Z","festivalEnd":"2027-01-29T22:00:00.000Z"}}
+web-1  | TideTurn workspace listening on service port 3000

@@ -1,0 +1,6 @@
+variant=mutant:m2-missing-rest-gap
+scope=all
+test_exit_code=1
+verify_seconds=102.18
+total_seconds=124.85
+expected=failure
