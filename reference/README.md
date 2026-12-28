@@ -3,8 +3,7 @@
 `solution.patch` applies to the untouched `starter/` tree and adds the complete TideTurn swap marketplace.
 
 ```sh
-cd starter
-git apply ../reference/solution.patch
+git apply --directory=starter reference/solution.patch
 ```
 
 Architecture highlights:

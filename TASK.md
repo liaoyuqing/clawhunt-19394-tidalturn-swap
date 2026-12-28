@@ -111,11 +111,11 @@ docker compose up -d --build
 
 Compose 启动 MongoDB 7.0 单节点副本集（服务名 mongo）、副本集初始化任务（mongo-init）和 web（Node 22，内部服务端口 3000）。web 在主机上的映射端口由 `TT_WEB_PORT` 控制，未设置时自动选择可用端口。首次空库会运行固定种子；清空重跑：`docker compose down -v`。查看启动日志：`docker compose logs web`。种子账号：协调员 rowan、sasha；志愿者 mira、jonas、talia、owen、priya、dante；合成密码 TideTurn!2026。
 
-应用参考解（在 starter 目录内，补丁路径相对 starter 根）：
+应用参考解（在仓库根目录执行；补丁路径相对 starter 根，用 --directory=starter 指定）：
 
 ```sh
-cd starter
-git apply ../reference/solution.patch
+git apply --directory=starter reference/solution.patch
+# 替代解同理：git apply --directory=starter alternative/solution.patch
 ```
 
 验证入口（仓库根目录，自动用干净临时副本、干净数据卷、构建并运行 verifier）：

@@ -3,8 +3,7 @@
 `solution.patch` applies to the untouched `starter/` tree and implements the same public contract with a deliberately different storage and concurrency design.
 
 ```sh
-cd starter
-git apply ../alternative/solution.patch
+git apply --directory=starter alternative/solution.patch
 ```
 
 Differences from the reference implementation:

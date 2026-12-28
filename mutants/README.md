@@ -3,9 +3,8 @@
 Each patch applies on top of the reference solution and introduces one realistic incomplete or evasive behaviour. They exist to demonstrate that the verifier rejects wrong implementations instead of only checking happy paths. Apply `reference/solution.patch` first, then one mutant patch, both relative to `starter/`:
 
 ```sh
-cd starter
-git apply ../reference/solution.patch
-git apply ../mutants/m1-no-transaction.patch
+git apply --directory=starter reference/solution.patch
+git apply --directory=starter mutants/m1-no-transaction.patch
 ```
 
 Or use the automated runner:

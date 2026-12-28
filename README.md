@@ -44,8 +44,7 @@ Compose 会创建真实 MongoDB 7 单节点副本集（服务名 `mongo`）、�
 starter 页面已有登录与个人日程，换班集市提示尚未实现。若要应用参考解：
 
 ```sh
-cd starter
-git apply ../reference/solution.patch
+git apply --directory=starter reference/solution.patch
 ```
 
 应用后重新构建 `docker compose up -d --build`，即可使用完整志愿者与协调员页面（`/volunteer`、`/coordinator`）。

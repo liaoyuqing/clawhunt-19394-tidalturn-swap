@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,8 +60,7 @@ function main() {
   const label = args.variant.startsWith("mutant:") ? args.variant.replace(":", "-") : args.variant;
   const outDir = path.resolve(repoRoot, args.out || path.join("verification-output", label));
   fs.mkdirSync(path.join(outDir, "screenshots"), { recursive: true });
-  const workRoot = path.join(repoRoot, ".verify-work");
-  const runDir = path.join(workRoot, safeLabel(label) + "-" + crypto.randomBytes(3).toString("hex"));
+  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "tidalturn-verify-"));
   const appDir = path.join(runDir, "app");
   fs.mkdirSync(appDir, { recursive: true });
 
